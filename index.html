@@ -641,17 +641,27 @@
           
         </div>
 
-        <!-- COLUNA CENTRAL: GESTÃO DE PEDIDOS -->
+        <!-- COLUNA CENTRAL: GESTÃO DE PEDIDOS (COM ALTERNADOR PENDENTES vs REDISPATCH) -->
         <div class="panel-card">
-          
+        
+          <!-- ♻️ BARRA DE ABAS NU-STYLE (PENDENTES vs REDISPATCH) -->
+          <div style="display: flex; gap: 8px; margin-bottom: 12px; background: #f1f5f9; padding: 5px; border-radius: 10px;">
+            <button type="button" id="tab-fila-pendentes" onclick="alternarAbaFilaCentral('pendentes')" style="flex: 1; padding: 8px 10px; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; background: #8A05BE; color: #ffffff; transition: all 0.2s;">
+              📦 Pendentes <span id="badge-tab-pendentes" style="background: rgba(255,255,255,0.22); padding: 1px 6px; border-radius: 10px; margin-left: 4px;">0</span>
+            </button>
+            <button type="button" id="tab-fila-redispatch" onclick="alternarAbaFilaCentral('redispatch')" style="flex: 1; padding: 8px 10px; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; background: transparent; color: #475569; transition: all 0.2s;">
+              ♻️ Redispatch <span id="badge-tab-redispatch" style="background: #fed7aa; color: #9a3412; padding: 1px 6px; border-radius: 10px; margin-left: 4px;">0</span>
+            </button>
+          </div>
+        
           <div class="card-title" style="display: flex; justify-content: space-between; align-items: center;">
-            <span>Pedidos sem Dispatch (Pendentes) <span id="badge-economia-tela" class="idle-status-badge">Tela Ativa</span></span>
-            <!-- CORREÇÃO: Dois contadores dinâmicos trabalhando em paralelo -->
+            <span id="titulo-fila-central">Pedidos sem Dispatch (Pendentes) <span id="badge-economia-tela" class="idle-status-badge">Tela Ativa</span></span>
             <div style="display: flex; gap: 8px;">
               <span id="contador-total" style="background: #e9ecef; color: #495057; font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 600;">0 disponíveis</span>
               <span id="contador-selecao" style="background: #8A05BE; color: white; font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 600;">0 marcados</span>
             </div>
           </div>
+
           
           <div class="search-box-wrapper">
             <input type="text" id="busca-central" class="form-control" placeholder="🔍 Romaneio / Fornecimento..." oninput="filtrarListaLocal()">
@@ -2740,7 +2750,276 @@ if ('speechSynthesis' in window) {
       }
     }
 
-    
+    // =========================================================================
+// ♻️ MOTOR PARALELO DA FILA REDISPATCH CONDICIONAL POR REGIONAL / UF
+// =========================================================================
+let abaFilaCentralAtiva = 'pendentes'; // 'pendentes' | 'redispatch'
+let redispatchGlobais = [];
+
+function alternarAbaFilaCentral(novaAba) {
+  abaFilaCentralAtiva = novaAba;
+
+  const btnPend = document.getElementById('tab-fila-pendentes');
+  const btnRed = document.getElementById('tab-fila-redispatch');
+  const titulo = document.getElementById('titulo-fila-central');
+  const btnConfirmar = document.querySelector('.btn-primary[onclick*="confirmarDispatch"]');
+
+  romaneiosSalvosMemoria = [];
+  const chkTodos = document.getElementById('chk-selecionar-todos');
+  if (chkTodos) chkTodos.checked = false;
+
+  if (novaAba === 'redispatch') {
+    if (btnPend) { btnPend.style.background = 'transparent'; btnPend.style.color = '#475569'; }
+    if (btnRed) { btnRed.style.background = '#ea580c'; btnRed.style.color = '#ffffff'; }
+    if (titulo) {
+      titulo.innerHTML = '♻️ Fila de Re-envio (REDISPATCH) <span id="badge-economia-tela" class="idle-status-badge">Tela Ativa</span>';
+    }
+    if (btnConfirmar) {
+      btnConfirmar.textContent = '♻️ Confirmar Redispatch';
+      btnConfirmar.style.backgroundColor = '#ea580c';
+    }
+  } else {
+    if (btnPend) { btnPend.style.background = '#8A05BE'; btnPend.style.color = '#ffffff'; }
+    if (btnRed) { btnRed.style.background = 'transparent'; btnRed.style.color = '#475569'; }
+    if (titulo) {
+      titulo.innerHTML = 'Pedidos sem Dispatch (Pendentes) <span id="badge-economia-tela" class="idle-status-badge">Tela Ativa</span>';
+    }
+    if (btnConfirmar) {
+      btnConfirmar.textContent = 'Confirmar Dispatch';
+      btnConfirmar.style.backgroundColor = '#8A05BE';
+    }
+  }
+
+  aplicarFiltrosNaAbaAtiva_Redispatch();
+}
+
+async function sincronizarFilaRedispatchServidor() {
+  try {
+    const res = await dispararRequisicaoApi({ acao: 'buscarRedispatch', filtros: { regional: 'Todos' } });
+    if (res && res.success && Array.isArray(res.redispatch)) {
+      redispatchGlobais = res.redispatch;
+      atualizarBadgesAbasCentrais();
+      if (abaFilaCentralAtiva === 'redispatch') {
+        aplicarFiltrosNaAbaAtiva_Redispatch();
+      }
+    }
+  } catch (e) {
+    console.warn('Aviso ao sincronizar aba REDISPATCH:', e);
+  }
+}
+
+function atualizarBadgesAbasCentrais() {
+  const regionalSel = (document.getElementById('filtro-regional')?.value || 'Todos').trim().toUpperCase();
+  const ufAlvo = (regionalSel !== 'TODOS' && regionalSel !== '') ? regionalSel.substring(0, 2) : 'TODOS';
+
+  const pendFiltrados = (romaneiosGlobais || []).filter(item => {
+    if (item.despachado) return false;
+    if (regionalSel !== 'TODOS' && regionalSel !== '' && (item.regional || '').toUpperCase() !== regionalSel) return false;
+    return true;
+  });
+
+  const redFiltrados = (redispatchGlobais || []).filter(item => {
+    const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
+    if (ufAlvo !== 'TODOS' && ufItem !== ufAlvo) return false;
+    return true;
+  });
+
+  const bPend = document.getElementById('badge-tab-pendentes');
+  const bRed = document.getElementById('badge-tab-redispatch');
+  if (bPend) bPend.textContent = pendFiltrados.length;
+  if (bRed) bRed.textContent = redFiltrados.length;
+}
+
+function aplicarFiltrosNaAbaAtiva_Redispatch() {
+  atualizarBadgesAbasCentrais();
+
+  if (abaFilaCentralAtiva === 'pendentes') {
+    filtrarListaLocal();
+    return;
+  }
+
+  const regionalSel = (document.getElementById('filtro-regional')?.value || 'Todos').trim().toUpperCase();
+  const ufAlvo = (regionalSel !== 'TODOS' && regionalSel !== '') ? regionalSel.substring(0, 2) : 'TODOS';
+  const transpSel = document.getElementById('filtro-transportador')?.value || 'Todos';
+  const romSel = document.getElementById('filtro-romaneio')?.value || 'Todos';
+  const buscaTexto = (document.getElementById('busca-central')?.value || '').toLowerCase().trim();
+
+  const listaFiltrada = redispatchGlobais.filter(item => {
+    const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
+    if (ufAlvo !== 'TODOS' && ufItem !== ufAlvo) return false;
+    if (transpSel !== 'Todos' && item.transportador !== transpSel) return false;
+    if (romSel !== 'Todos' && item.romaneio !== romSel) return false;
+    if (buscaTexto) {
+      const bRom = item.romaneio && item.romaneio.toLowerCase().includes(buscaTexto);
+      const bForn = item.fornecedor && item.fornecedor.toLowerCase().includes(buscaTexto);
+      if (!bRom && !bForn) return false;
+    }
+    return true;
+  });
+
+  renderizarCardsRedispatch(listaFiltrada);
+}
+
+function renderizarCardsRedispatch(lista) {
+  const container = document.getElementById('lista-romaneios-corpo');
+  const txtContadorTotal = document.getElementById('contador-total');
+  const badgeSelecao = document.getElementById('contador-selecao');
+
+  if (txtContadorTotal) {
+    txtContadorTotal.textContent = `${lista.length} disponível${lista.length !== 1 ? '(eis)' : ''}`;
+  }
+  if (badgeSelecao) {
+    badgeSelecao.textContent = '0 marcados';
+    badgeSelecao.style.background = '#8A05BE';
+    badgeSelecao.style.color = 'white';
+  }
+
+  if (!lista || lista.length === 0) {
+    container.innerHTML = '<p style="text-align: center; color: #888; margin-top: 20px;">♻️ Nenhum pedido pendente de Redispatch para esta Regional.</p>';
+    return;
+  }
+
+  container.innerHTML = '';
+  lista.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'romaneio-item';
+    div.style.borderLeft = '4px solid #ea580c';
+    div.style.background = '#fff7ed';
+
+    div.innerHTML = `
+      <div style="display: flex; align-items: center; width: 100%;">
+        <input type="checkbox" class="chk-romaneio" value="${item.romaneio}" data-fornecedor="${item.fornecedor}" id="chk-red-${item.linhaFisica}" onchange="atualizarContadorAdmins()">
+        <label for="chk-red-${item.linhaFisica}" style="cursor:pointer; width:100%; margin:0;">
+          <strong style="color: #9a3412;">${item.romaneio}</strong>
+          <span style="font-size:10px; background:#ffedd5; color:#9a3412; border: 1px solid #fdba74; padding:1px 6px; border-radius:4px; margin-left:6px; font-weight:700;">REDISPATCH</span><br>
+          <span style="font-size:11px; color:#555;">Forn: <strong>${item.fornecedor}</strong> | Transp: ${item.transportador} | UF: <strong>${item.regional}</strong></span><br>
+          <span style="font-size:10px; color:#888;">Dispatch Anterior: ${item.dispatchAnterior || 'N/A'}</span>
+        </label>
+      </div>
+    `;
+    container.appendChild(div);
+  });
+}
+// =========================================================================
+// 🔗 HOOKS DE INTEGRAÇÃO COM AS FUNÇÕES NATIVAS DO DISPATCH
+// =========================================================================
+
+// 1. Intercepta atualizarListaRomaneiosServidor para buscar também a aba REDISPATCH
+const _origAtualizarListaServidor = atualizarListaRomaneiosServidor;
+atualizarListaRomaneiosServidor = function() {
+  _origAtualizarListaServidor();
+  sincronizarFilaRedispatchServidor();
+};
+
+// 2. Intercepta forcarRefreshManualOperador para atualizar também a aba REDISPATCH
+const _origForcarRefreshManual = forcarRefreshManualOperador;
+forcarRefreshManualOperador = function(elementoIcone) {
+  _origForcarRefreshManual(elementoIcone);
+  sincronizarFilaRedispatchServidor();
+};
+
+// 3. Intercepta gerenciarCascataFiltros para popular combos também com dados do Redispatch
+const _origGerenciarCascata = gerenciarCascataFiltros;
+gerenciarCascataFiltros = function() {
+  if (abaFilaCentralAtiva === 'redispatch') {
+    const regionalSel = document.getElementById('filtro-regional').value;
+    const comboTransp = document.getElementById('filtro-transportador');
+    const comboRomaneio = document.getElementById('filtro-romaneio');
+
+    if (regionalSel === 'Todos' || !regionalSel) {
+      bloquearSubFiltros();
+      aplicarFiltrosNaAbaAtiva_Redispatch();
+      return;
+    }
+
+    const ufAlvo = regionalSel.trim().toUpperCase().substring(0, 2);
+    const itensUf = redispatchGlobais.filter(r => (r.regional || '').trim().toUpperCase().substring(0, 2) === ufAlvo);
+
+    const transps = [...new Set(itensUf.map(i => i.transportador).filter(Boolean))].sort();
+    const roms = [...new Set(itensUf.map(i => i.romaneio).filter(Boolean))].sort();
+
+    popularDropdown('filtro-transportador', transps);
+    popularDropdown('filtro-romaneio', roms);
+    comboTransp.disabled = false;
+    comboRomaneio.disabled = false;
+
+    aplicarFiltrosNaAbaAtiva_Redispatch();
+  } else {
+    _origGerenciarCascata();
+    setTimeout(atualizarBadgesAbasCentrais, 400);
+  }
+};
+
+// 4. Intercepta filtrarListaLocal para respeitar a aba ativa
+const _origFiltrarListaLocal = filtrarListaLocal;
+filtrarListaLocal = function() {
+  if (abaFilaCentralAtiva === 'redispatch') {
+    aplicarFiltrosNaAbaAtiva_Redispatch();
+  } else {
+    _origFiltrarListaLocal();
+    atualizarBadgesAbasCentrais();
+  }
+};
+
+// 5. Intercepta confirmarDispatchSelecionados para tratar a baixa na aba REDISPATCH (Coluna H)
+const _origConfirmarDispatchSel = confirmarDispatchSelecionados;
+confirmarDispatchSelecionados = function() {
+  if (abaFilaCentralAtiva !== 'redispatch') {
+    _origConfirmarDispatchSel();
+    return;
+  }
+
+  const checkboxesMarcadas = document.querySelectorAll('.chk-romaneio:checked');
+  if (checkboxesMarcadas.length === 0) {
+    alert('Por favor, selecione ao menos um pedido na fila REDISPATCH para confirmar.');
+    return;
+  }
+
+  const codigosSelecionados = Array.from(checkboxesMarcadas).map(chk => chk.value.toString().trim());
+  const romaneiosUnicos = [...new Set(codigosSelecionados)];
+
+  if (!confirm(`♻️ Confirma o REDISPATCH de ${checkboxesMarcadas.length} pedido(s) (${romaneiosUnicos.join(', ')})?\n\nIsso gravará o carimbo de data/hora na Coluna H da aba REDISPATCH e notificará a UF.`)) {
+    return;
+  }
+
+  processamentoEmAndamento = true;
+  const btnConfirmar = document.querySelector('.btn-primary[onclick*="confirmarDispatch"]');
+  if (btnConfirmar) {
+    btnConfirmar.disabled = true;
+    btnConfirmar.textContent = 'Processando Redispatch...';
+  }
+
+  dispararRequisicaoApi({
+    acao: 'confirmarRedispatch',
+    listaRomaneios: romaneiosUnicos,
+    usuario: usuarioLogado,
+    regionalFiltroAtivo: document.getElementById('filtro-regional').value
+  })
+  .then(res => {
+    if (btnConfirmar) {
+      btnConfirmar.disabled = false;
+      btnConfirmar.textContent = '♻️ Confirmar Redispatch';
+    }
+    if (res && res.success) {
+      alert(res.message);
+      romaneiosSalvosMemoria = [];
+      sincronizarFilaRedispatchServidor();
+    } else {
+      alert('Erro ao confirmar Redispatch: ' + (res ? res.message : 'Falha desconhecida.'));
+    }
+  })
+  .catch(err => {
+    if (btnConfirmar) {
+      btnConfirmar.disabled = false;
+      btnConfirmar.textContent = '♻️ Confirmar Redispatch';
+    }
+    alert('Erro de rede ao processar Redispatch: ' + err.message);
+  })
+  .finally(() => {
+    processamentoEmAndamento = false;
+  });
+};
+
     
   </script>
 </body>
