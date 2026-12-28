@@ -2314,34 +2314,7 @@ function atualizarDashboardKPIs() {
       fecharModalRadar();
     }
 
-    function salvarConfiguracaoRadar() {
-      const checkboxes = document.querySelectorAll('.chk-radar-reg:checked');
-      regionaisMonitoradas = [];
-      
-      checkboxes.forEach(chk => {
-        regionaisMonitoradas.push(chk.value);
-      });
 
-      // Inicializa o histórico com o cenário atual para começar a monitorar a partir daqui
-      historicoRomaneiosAbertos = obterListaRomaneiosPendentesAtuais();
-
-      // REGRA DE EXIBIÇÃO: Gerencia o novo painel de status abaixo do botão mestre
-      const painelRadarStatus = document.getElementById('radar-status-panel');
-      const containerTags = document.getElementById('radar-tags-container');
-      
-      if (painelRadarStatus && containerTags) {
-        if (regionaisMonitoradas.length > 0) {
-          // Ordena as siglas e as transforma em badges luminosos Nu-Style
-          containerTags.innerHTML = regionaisMonitoradas.sort().map(reg => `<span class="badge-radar-active">📍 ${reg}</span>`).join('');
-          painelRadarStatus.style.display = 'block'; // Exibe a caixinha na tela
-        } else {
-          painelRadarStatus.style.display = 'none'; // Esconde se o usuário desmarcar tudo
-        }
-      }
-
-      alert(`📡 Radar Ativado!\nMonitorando ${regionaisMonitoradas.length} regional(ais). Fila inicial mapeada.`);
-      fecharModalRadar();
-    }
 
     // Função auxiliar para mapear apenas as strings de romaneios abertos na base
     function obterListaRomaneiosPendentesAtuais() {
@@ -2922,62 +2895,6 @@ function emitirAlarmeSonoroRedispatch_Lab(romaneiosNovos) {
 
 
 
-function atualizarBadgesAbasCentrais() {
-  const regionalSel = (document.getElementById('filtro-regional')?.value || 'Todos').trim().toUpperCase();
-  const ufAlvo = (regionalSel !== 'TODOS' && regionalSel !== '') ? regionalSel.substring(0, 2) : 'TODOS';
-
-  const pendFiltrados = (romaneiosGlobais || []).filter(item => {
-    if (item.despachado) return false;
-    if (regionalSel !== 'TODOS' && regionalSel !== '' && (item.regional || '').toUpperCase() !== regionalSel) return false;
-    return true;
-  });
-
-  // Badge Redispatch: Só contabiliza se uma Regional/UF específica estiver selecionada no filtro
-  const redFiltrados = (ufAlvo === 'TODOS') ? [] : (redispatchGlobais || []).filter(item => {
-    const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
-    return ufItem === ufAlvo;
-  });
-
-  const bPend = document.getElementById('badge-tab-pendentes');
-  const bRed = document.getElementById('badge-tab-redispatch');
-  if (bPend) bPend.textContent = pendFiltrados.length;
-  if (bRed) bRed.textContent = redFiltrados.length;
-}
-
-function aplicarFiltrosNaAbaAtiva_Redispatch() {
-  atualizarBadgesAbasCentrais();
-
-  if (abaFilaCentralAtiva === 'pendentes') {
-    filtrarListaLocal();
-    return;
-  }
-
-  const regionalSel = (document.getElementById('filtro-regional')?.value || 'Todos').trim().toUpperCase();
-  const ufAlvo = (regionalSel !== 'TODOS' && regionalSel !== '') ? regionalSel.substring(0, 2) : 'TODOS';
-  const transpSel = document.getElementById('filtro-transportador')?.value || 'Todos';
-  const romSel = document.getElementById('filtro-romaneio')?.value || 'Todos';
-  const buscaTexto = (document.getElementById('busca-central')?.value || '').toLowerCase().trim();
-
-  if (ufAlvo === 'TODOS') {
-    renderizarCardsRedispatch([], true); // Passa flag exigindo seleção de Regional
-    return;
-  }
-
-  const listaFiltrada = redispatchGlobais.filter(item => {
-    const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
-    if (ufItem !== ufAlvo) return false;
-    if (transpSel !== 'Todos' && item.transportador !== transpSel) return false;
-    if (romSel !== 'Todos' && item.romaneio !== romSel) return false;
-    if (buscaTexto) {
-      const bRom = item.romaneio && item.romaneio.toLowerCase().includes(buscaTexto);
-      const bForn = item.fornecedor && item.fornecedor.toLowerCase().includes(buscaTexto);
-      if (!bRom && !bForn) return false;
-    }
-    return true;
-  });
-
-  renderizarCardsRedispatch(listaFiltrada);
-}
 
 function renderizarCardsRedispatch(lista, exigirRegional = false) {
   const container = document.getElementById('lista-romaneios-corpo');
@@ -3142,6 +3059,98 @@ confirmarDispatchSelecionados = function() {
   });
 };
 
+    
+ // Helper: Retorna o conjunto de UFs (2 letras) que devem ser exibidas na fila REDISPATCH
+function obterUfsAlvoRedispatch_Lab() {
+  const regionalSel = (document.getElementById('filtro-regional')?.value || 'Todos').trim().toUpperCase();
+
+  // 1. Prioridade: Se o usuário escolheu uma Regional específica no combo da esquerda
+  if (regionalSel !== 'TODOS' && regionalSel !== '') {
+    return [regionalSel.substring(0, 2)];
+  }
+
+  // 2. Se o combo está em "Todos" e há UFs ativas no Radar (regionaisMonitoradas), filtra por elas
+  if (Array.isArray(regionaisMonitoradas) && regionaisMonitoradas.length > 0) {
+    return [...new Set(regionaisMonitoradas.map(r => r.trim().toUpperCase().substring(0, 2)))];
+  }
+
+  // 3. Fallback: Mostra todas as UFs pendentes da aba REDISPATCH
+  return ['TODOS'];
+}
+
+function atualizarBadgesAbasCentrais() {
+  const regionalSel = (document.getElementById('filtro-regional')?.value || 'Todos').trim().toUpperCase();
+
+  // Badge Pendentes
+  const pendFiltrados = (romaneiosGlobais || []).filter(item => {
+    if (item.despachado) return false;
+    if (regionalSel !== 'TODOS' && regionalSel !== '' && (item.regional || '').toUpperCase() !== regionalSel) return false;
+    return true;
+  });
+
+  // Badge Redispatch (usa Regional selecionada OU UFs ativas no Radar)
+  const ufsAlvo = obterUfsAlvoRedispatch_Lab();
+  const redFiltrados = (redispatchGlobais || []).filter(item => {
+    if (ufsAlvo.includes('TODOS')) return true;
+    const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
+    return ufsAlvo.includes(ufItem);
+  });
+
+  const bPend = document.getElementById('badge-tab-pendentes');
+  const bRed = document.getElementById('badge-tab-redispatch');
+  if (bPend) bPend.textContent = pendFiltrados.length;
+  if (bRed) bRed.textContent = redFiltrados.length;
+}
+
+function aplicarFiltrosNaAbaAtiva_Redispatch() {
+  atualizarBadgesAbasCentrais();
+
+  if (abaFilaCentralAtiva === 'pendentes') {
+    filtrarListaLocal();
+    return;
+  }
+
+  const ufsAlvo = obterUfsAlvoRedispatch_Lab();
+  const transpSel = document.getElementById('filtro-transportador')?.value || 'Todos';
+  const romSel = document.getElementById('filtro-romaneio')?.value || 'Todos';
+  const buscaTexto = (document.getElementById('busca-central')?.value || '').toLowerCase().trim();
+
+  const listaFiltrada = (redispatchGlobais || []).filter(item => {
+    const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
+    if (!ufsAlvo.includes('TODOS') && !ufsAlvo.includes(ufItem)) return false;
+    if (transpSel !== 'Todos' && item.transportador !== transpSel) return false;
+    if (romSel !== 'Todos' && item.romaneio !== romSel) return false;
+    if (buscaTexto) {
+      const bRom = item.romaneio && item.romaneio.toLowerCase().includes(buscaTexto);
+      const bForn = item.fornecedor && item.fornecedor.toLowerCase().includes(buscaTexto);
+      if (!bRom && !bForn) return false;
+    }
+    return true;
+  });
+
+  renderizarCardsRedispatch(listaFiltrada, false);
+}
+
+// Garante que ao salvar ou resetar o Radar, os contadores e a fila REDISPATCH atualizem na hora
+const _origSalvarConfigRadar = salvarConfiguracaoRadar;
+salvarConfiguracaoRadar = function() {
+  _origSalvarConfigRadar();
+  atualizarBadgesAbasCentrais();
+  atualizarEstadoVisualBotaoRadarUnificado_Lab();
+  if (abaFilaCentralAtiva === 'redispatch') {
+    aplicarFiltrosNaAbaAtiva_Redispatch();
+  }
+};
+
+const _origResetarSelecaoRadar = resetarSelecaoRadar;
+resetarSelecaoRadar = function() {
+  _origResetarSelecaoRadar();
+  atualizarBadgesAbasCentrais();
+  if (abaFilaCentralAtiva === 'redispatch') {
+    aplicarFiltrosNaAbaAtiva_Redispatch();
+  }
+};
+   
     
   </script>
 </body>
