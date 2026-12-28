@@ -2793,11 +2793,40 @@ function alternarAbaFilaCentral(novaAba) {
   aplicarFiltrosNaAbaAtiva_Redispatch();
 }
 
+let abaFilaCentralAtiva = 'pendentes'; // 'pendentes' | 'redispatch'
+let redispatchGlobais = [];
+let historicoIdsRedispatchVistos = null; // Guarda fotografia das linhas já vistas na sessão
+
 async function sincronizarFilaRedispatchServidor() {
   try {
     const res = await dispararRequisicaoApi({ acao: 'buscarRedispatch', filtros: { regional: 'Todos' } });
     if (res && res.success && Array.isArray(res.redispatch)) {
-      redispatchGlobais = res.redispatch;
+      const novaLista = res.redispatch;
+
+      // 🔔 RADAR REDISPATCH: Verifica se entraram itens novos nas UFs vigiadas pelo Radar
+      if (historicoIdsRedispatchVistos !== null && Array.isArray(regionaisMonitoradas) && regionaisMonitoradas.length > 0) {
+        const ufsVigiadas = regionaisMonitoradas.map(r => r.substring(0, 2).toUpperCase());
+        const novosRomaneiosRed = [];
+
+        novaLista.forEach(item => {
+          const chaveUnica = `${item.romaneio}_${item.fornecedor}`;
+          const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
+
+          if (!historicoIdsRedispatchVistos.has(chaveUnica) && ufsVigiadas.includes(ufItem)) {
+            novosRomaneiosRed.push(item.romaneio);
+          }
+        });
+
+        if (novosRomaneiosRed.length > 0) {
+          const unicosRed = [...new Set(novosRomaneiosRed)];
+          emitirAlarmeSonoroRedispatch_Lab(unicosRed);
+        }
+      }
+
+      // Atualiza a fotografia de itens vistos
+      historicoIdsRedispatchVistos = new Set(novaLista.map(i => `${i.romaneio}_${i.fornecedor}`));
+
+      redispatchGlobais = novaLista;
       atualizarBadgesAbasCentrais();
       if (abaFilaCentralAtiva === 'redispatch') {
         aplicarFiltrosNaAbaAtiva_Redispatch();
@@ -2807,6 +2836,33 @@ async function sincronizarFilaRedispatchServidor() {
     console.warn('Aviso ao sincronizar aba REDISPATCH:', e);
   }
 }
+
+function emitirAlarmeSonoroRedispatch_Lab(romaneiosNovos) {
+  try {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+      const texto = `Opa! Temos fornecimentos na fila para cancelamento do Dispatch. Dá uma olhada no romaneio: ${romaneiosNovos.join(', ')}`;
+      const utterance = new SpeechSynthesisUtterance(texto);
+      utterance.lang = 'pt-BR';
+      utterance.rate = 1.05;
+      utterance.pitch = 1.05;
+
+      const vozes = window.speechSynthesis.getVoices();
+      const vozNatural = vozes.find(v =>
+        v.lang.includes('pt-BR') &&
+        (v.name.toLowerCase().includes('francisca') ||
+         v.name.toLowerCase().includes('maria') ||
+         v.name.toLowerCase().includes('google'))
+      ) || vozes.find(v => v.lang.includes('pt-BR'));
+
+      if (vozNatural) utterance.voice = vozNatural;
+      window.speechSynthesis.speak(utterance);
+    }
+  } catch (err) {
+    console.warn('Erro no alerta sonoro de Redispatch:', err);
+  }
+}
+
 
 function atualizarBadgesAbasCentrais() {
   const regionalSel = (document.getElementById('filtro-regional')?.value || 'Todos').trim().toUpperCase();
