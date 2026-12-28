@@ -3131,30 +3131,69 @@ function aplicarFiltrosNaAbaAtiva_Redispatch() {
   renderizarCardsRedispatch(listaFiltrada, false);
 }
 
-window.addEventListener('DOMContentLoaded', function() {
-  if (typeof salvarConfiguracaoRadar === 'function') {
-    const _origSalvarConfigRadar = salvarConfiguracaoRadar;
-    salvarConfiguracaoRadar = function() {
-      _origSalvarConfigRadar();
-      atualizarBadgesAbasCentrais();
-      atualizarEstadoVisualBotaoRadarUnificado_Lab();
-      if (abaFilaCentralAtiva === 'redispatch') {
-        aplicarFiltrosNaAbaAtiva_Redispatch();
-      }
-    };
+// =========================================================================
+// 📡 CONTROLE COMPLETO DO RADAR INTEGRADO COM PENDENTES + REDISPATCH
+// =========================================================================
+function salvarConfiguracaoRadar() {
+  const checkboxes = document.querySelectorAll('.chk-radar-reg:checked');
+  regionaisMonitoradas = [];
+  checkboxes.forEach(chk => {
+    regionaisMonitoradas.push(chk.value);
+  });
+
+  if (typeof obterListaRomaneiosPendentesAtuais === 'function') {
+    historicoRomaneiosAbertos = obterListaRomaneiosPendentesAtuais();
   }
 
-  if (typeof resetarSelecaoRadar === 'function') {
-    const _origResetarSelecaoRadar = resetarSelecaoRadar;
-    resetarSelecaoRadar = function() {
-      _origResetarSelecaoRadar();
-      atualizarBadgesAbasCentrais();
-      if (abaFilaCentralAtiva === 'redispatch') {
-        aplicarFiltrosNaAbaAtiva_Redispatch();
-      }
-    };
+  const painelRadarStatus = document.getElementById('radar-status-panel');
+  const containerTags = document.getElementById('radar-tags-container');
+
+  if (painelRadarStatus && containerTags) {
+    if (regionaisMonitoradas.length > 0) {
+      containerTags.innerHTML = regionaisMonitoradas.sort().map(reg => `<span class="badge-radar-active">📍 ${reg}</span>`).join('');
+      painelRadarStatus.style.display = 'block';
+    } else {
+      painelRadarStatus.style.display = 'none';
+    }
   }
-});
+
+  atualizarBadgesAbasCentrais();
+  atualizarEstadoVisualBotaoRadarUnificado_Lab();
+  if (abaFilaCentralAtiva === 'redispatch') {
+    aplicarFiltrosNaAbaAtiva_Redispatch();
+  }
+
+  alert(`📡 Radar Ativado!\nMonitorando ${regionaisMonitoradas.length} regional(ais). Fila inicial mapeada.`);
+  if (typeof fecharModalRadar === 'function') fecharModalRadar();
+}
+
+function resetarSelecaoRadar() {
+  regionaisMonitoradas = [];
+  historicoRomaneiosAbertos = [];
+
+  document.querySelectorAll('.chk-radar-reg').forEach(chk => {
+    chk.checked = false;
+    if (chk.parentElement) chk.parentElement.classList.remove('card-checked');
+  });
+
+  const btnMonitor = document.querySelector('.btn-monitor');
+  if (btnMonitor) {
+    btnMonitor.classList.remove('radar-alerta-ativo');
+    btnMonitor.textContent = "📡 Monitorar Carga";
+  }
+
+  const painelRadarStatus = document.getElementById('radar-status-panel');
+  if (painelRadarStatus) painelRadarStatus.style.display = 'none';
+
+  atualizarBadgesAbasCentrais();
+  if (abaFilaCentralAtiva === 'redispatch') {
+    aplicarFiltrosNaAbaAtiva_Redispatch();
+  }
+
+  alert("📡 Radar desligado. O monitoramento ativo foi interrompido.");
+  if (typeof fecharModalRadar === 'function') fecharModalRadar();
+}
+
 
    
     
