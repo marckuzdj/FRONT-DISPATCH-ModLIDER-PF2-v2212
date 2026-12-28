@@ -1028,7 +1028,10 @@
             if (response && response.success) {
               romaneiosGlobais = response.romaneios; // Salva na memória global
 
-              // CANAL SOBERANO DO RADAR: Analisa novidades, acende o botão (Red/Green) e toca a Voz Feminina de forma ininterrupta!
+              // CANAL SOBERANO DO RADAR: Sincroniza também a aba REDISPATCH em paralelo no ciclo de 60s
+              if (typeof sincronizarFilaRedispatchServidor === "function") {
+                sincronizarFilaRedispatchServidor();
+              }
               if (typeof analisarNovasDemandasRadar === "function") {
                 analisarNovasDemandasRadar();
               }
@@ -2775,7 +2778,7 @@ function alternarAbaFilaCentral(novaAba) {
       titulo.innerHTML = '♻️ Fila de Re-envio (REDISPATCH) <span id="badge-economia-tela" class="idle-status-badge">Tela Ativa</span>';
     }
     if (btnConfirmar) {
-      btnConfirmar.textContent = '♻️ Confirmar Redispatch';
+      btnConfirmar.textContent = '♻️ Informar Cancelamento!';
       btnConfirmar.style.backgroundColor = '#ea580c';
     }
   } else {
@@ -2803,8 +2806,8 @@ async function sincronizarFilaRedispatchServidor() {
     if (res && res.success && Array.isArray(res.redispatch)) {
       const novaLista = res.redispatch;
 
-      // 🔔 RADAR REDISPATCH: Verifica se entraram itens novos nas UFs vigiadas pelo Radar
-      if (historicoIdsRedispatchVistos !== null && Array.isArray(regionaisMonitoradas) && regionaisMonitoradas.length > 0) {
+      // 🔔 RADAR REDISPATCH INDEPENDENTE: Dispara mesmo se ROMANEIOS estiver 100% vazia!
+      if (Array.isArray(regionaisMonitoradas) && regionaisMonitoradas.length > 0) {
         const ufsVigiadas = regionaisMonitoradas.map(r => r.substring(0, 2).toUpperCase());
         const novosRomaneiosRed = [];
 
@@ -2812,22 +2815,32 @@ async function sincronizarFilaRedispatchServidor() {
           const chaveUnica = `${item.romaneio}_${item.fornecedor}`;
           const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
 
-          if (!historicoIdsRedispatchVistos.has(chaveUnica) && ufsVigiadas.includes(ufItem)) {
-            novosRomaneiosRed.push(item.romaneio);
+          if (historicoIdsRedispatchVistos !== null && !historicoIdsRedispatchVistos.has(chaveUnica) && ufsVigiadas.includes(ufItem)) {
+            novosRomaneiosRed.push(`${item.romaneio} (${ufItem})`);
           }
         });
 
         if (novosRomaneiosRed.length > 0) {
           const unicosRed = [...new Set(novosRomaneiosRed)];
           emitirAlarmeSonoroRedispatch_Lab(unicosRed);
+
+          // Exibe também o Modal Visual de Alerta na tela
+          const containerListaModal = document.getElementById('lista-novos-romaneios-radar');
+          const modalAlerta = document.getElementById('modalNovasCargasAlert');
+          if (containerListaModal && modalAlerta) {
+            containerListaModal.innerHTML = unicosRed.map(rom => `<div style="color:#ea580c;">♻️ REDISPATCH: ${rom}</div>`).join('');
+            modalAlerta.style.display = 'flex';
+          }
         }
       }
 
-      // Atualiza a fotografia de itens vistos
+      // Atualiza fotografia da sessão
       historicoIdsRedispatchVistos = new Set(novaLista.map(i => `${i.romaneio}_${i.fornecedor}`));
-
       redispatchGlobais = novaLista;
+
       atualizarBadgesAbasCentrais();
+      atualizarEstadoVisualBotaoRadarUnificado_Lab();
+
       if (abaFilaCentralAtiva === 'redispatch') {
         aplicarFiltrosNaAbaAtiva_Redispatch();
       }
@@ -2837,11 +2850,55 @@ async function sincronizarFilaRedispatchServidor() {
   }
 }
 
+// Mantém o botão Radar VERDE se houver pendências em ROMANEIOS OU em REDISPATCH (mesmo se ROMANEIOS estiver zerada)
+function atualizarEstadoVisualBotaoRadarUnificado_Lab() {
+  const btnMonitor = document.querySelector('.btn-monitor');
+  if (!btnMonitor) return;
+
+  if (!Array.isArray(regionaisMonitoradas) || regionaisMonitoradas.length === 0) {
+    btnMonitor.classList.remove('radar-alerta-ativo');
+    btnMonitor.textContent = "📡 Monitorar Carga";
+    return;
+  }
+
+  const ufsVigiadas = regionaisMonitoradas.map(r => r.substring(0, 2).toUpperCase());
+
+  const qtdPend = (romaneiosGlobais || []).filter(item =>
+    !item.despachado && regionaisMonitoradas.includes(item.regional)
+  ).length;
+
+  const qtdRed = (redispatchGlobais || []).filter(item => {
+    const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
+    return ufsVigiadas.includes(ufItem);
+  }).length;
+
+  if (qtdPend > 0 || qtdRed > 0) {
+    btnMonitor.classList.add('radar-alerta-ativo');
+    if (qtdPend > 0 && qtdRed > 0) {
+      btnMonitor.textContent = `🟢 ATIVO: ${qtdPend} PEND | ${qtdRed} REDISPATCH`;
+    } else if (qtdRed > 0) {
+      btnMonitor.textContent = `🟢 ATIVO: ${qtdRed} REDISPATCH PENDENTE(S)`;
+    } else {
+      btnMonitor.textContent = `🟢 EM MONITORAMENTO (${qtdPend}) PEDIDOS`;
+    }
+  } else {
+    btnMonitor.classList.remove('radar-alerta-ativo');
+    btnMonitor.textContent = "📡 Monitorar Carga";
+  }
+}
+
+// Garante que analisarNovasDemandasRadar também respeite o estado unificado
+const _origAnalisarRadar = analisarNovasDemandasRadar;
+analisarNovasDemandasRadar = function() {
+  _origAnalisarRadar();
+  atualizarEstadoVisualBotaoRadarUnificado_Lab();
+};
+
 function emitirAlarmeSonoroRedispatch_Lab(romaneiosNovos) {
   try {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
-      const texto = `Opa! Temos fornecimentos na fila para cancelamento do Dispatch. Dá uma olhada no romaneio: ${romaneiosNovos.join(', ')}`;
+      const texto = `Opa! Chegou pedido na fila de Redispatch para cancelar. Dá uma olhada no romaneio: ${romaneiosNovos.join(', ')}`;
       const utterance = new SpeechSynthesisUtterance(texto);
       utterance.lang = 'pt-BR';
       utterance.rate = 1.05;
@@ -2862,6 +2919,7 @@ function emitirAlarmeSonoroRedispatch_Lab(romaneiosNovos) {
     console.warn('Erro no alerta sonoro de Redispatch:', err);
   }
 }
+
 
 
 function atualizarBadgesAbasCentrais() {
