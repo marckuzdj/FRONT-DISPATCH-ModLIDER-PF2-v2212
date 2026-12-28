@@ -3131,25 +3131,31 @@ function aplicarFiltrosNaAbaAtiva_Redispatch() {
   renderizarCardsRedispatch(listaFiltrada, false);
 }
 
-// Garante que ao salvar ou resetar o Radar, os contadores e a fila REDISPATCH atualizem na hora
-const _origSalvarConfigRadar = salvarConfiguracaoRadar;
-salvarConfiguracaoRadar = function() {
-  _origSalvarConfigRadar();
-  atualizarBadgesAbasCentrais();
-  atualizarEstadoVisualBotaoRadarUnificado_Lab();
-  if (abaFilaCentralAtiva === 'redispatch') {
-    aplicarFiltrosNaAbaAtiva_Redispatch();
+window.addEventListener('DOMContentLoaded', function() {
+  if (typeof salvarConfiguracaoRadar === 'function') {
+    const _origSalvarConfigRadar = salvarConfiguracaoRadar;
+    salvarConfiguracaoRadar = function() {
+      _origSalvarConfigRadar();
+      atualizarBadgesAbasCentrais();
+      atualizarEstadoVisualBotaoRadarUnificado_Lab();
+      if (abaFilaCentralAtiva === 'redispatch') {
+        aplicarFiltrosNaAbaAtiva_Redispatch();
+      }
+    };
   }
-};
 
-const _origResetarSelecaoRadar = resetarSelecaoRadar;
-resetarSelecaoRadar = function() {
-  _origResetarSelecaoRadar();
-  atualizarBadgesAbasCentrais();
-  if (abaFilaCentralAtiva === 'redispatch') {
-    aplicarFiltrosNaAbaAtiva_Redispatch();
+  if (typeof resetarSelecaoRadar === 'function') {
+    const _origResetarSelecaoRadar = resetarSelecaoRadar;
+    resetarSelecaoRadar = function() {
+      _origResetarSelecaoRadar();
+      atualizarBadgesAbasCentrais();
+      if (abaFilaCentralAtiva === 'redispatch') {
+        aplicarFiltrosNaAbaAtiva_Redispatch();
+      }
+    };
   }
-};
+});
+
    
     
   </script>
