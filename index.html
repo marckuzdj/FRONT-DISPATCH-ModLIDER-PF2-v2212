@@ -2865,7 +2865,7 @@ function aplicarFiltrosNaAbaAtiva_Redispatch() {
   renderizarCardsRedispatch(listaFiltrada);
 }
 
-function renderizarCardsRedispatch(lista) {
+function renderizarCardsRedispatch(lista, exigirRegional = false) {
   const container = document.getElementById('lista-romaneios-corpo');
   const txtContadorTotal = document.getElementById('contador-total');
   const badgeSelecao = document.getElementById('contador-selecao');
