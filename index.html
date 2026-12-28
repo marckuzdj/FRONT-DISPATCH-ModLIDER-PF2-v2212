@@ -3017,7 +3017,7 @@ confirmarDispatchSelecionados = function() {
   const codigosSelecionados = Array.from(checkboxesMarcadas).map(chk => chk.value.toString().trim());
   const romaneiosUnicos = [...new Set(codigosSelecionados)];
 
-  if (!confirm(`♻️ Confirma o REDISPATCH de ${checkboxesMarcadas.length} pedido(s) (${romaneiosUnicos.join(', ')})?\n\nIsso gravará o carimbo de data/hora na Coluna H da aba REDISPATCH e notificará a UF.`)) {
+  if (!confirm(`♻️ Confirma o cancelamento do(s) ${checkboxesMarcadas.length} pedido(s) (${romaneiosUnicos.join(', ')})?\n\nAção necessária para redirecionar o Dispatch para outra Transportadora.`)) {
     return;
   }
 
