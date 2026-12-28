@@ -2818,10 +2818,10 @@ function atualizarBadgesAbasCentrais() {
     return true;
   });
 
-  const redFiltrados = (redispatchGlobais || []).filter(item => {
+  // Badge Redispatch: Só contabiliza se uma Regional/UF específica estiver selecionada no filtro
+  const redFiltrados = (ufAlvo === 'TODOS') ? [] : (redispatchGlobais || []).filter(item => {
     const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
-    if (ufAlvo !== 'TODOS' && ufItem !== ufAlvo) return false;
-    return true;
+    return ufItem === ufAlvo;
   });
 
   const bPend = document.getElementById('badge-tab-pendentes');
@@ -2844,9 +2844,14 @@ function aplicarFiltrosNaAbaAtiva_Redispatch() {
   const romSel = document.getElementById('filtro-romaneio')?.value || 'Todos';
   const buscaTexto = (document.getElementById('busca-central')?.value || '').toLowerCase().trim();
 
+  if (ufAlvo === 'TODOS') {
+    renderizarCardsRedispatch([], true); // Passa flag exigindo seleção de Regional
+    return;
+  }
+
   const listaFiltrada = redispatchGlobais.filter(item => {
     const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
-    if (ufAlvo !== 'TODOS' && ufItem !== ufAlvo) return false;
+    if (ufItem !== ufAlvo) return false;
     if (transpSel !== 'Todos' && item.transportador !== transpSel) return false;
     if (romSel !== 'Todos' && item.romaneio !== romSel) return false;
     if (buscaTexto) {
@@ -2875,7 +2880,10 @@ function renderizarCardsRedispatch(lista) {
   }
 
   if (!lista || lista.length === 0) {
-    container.innerHTML = '<p style="text-align: center; color: #888; margin-top: 20px;">♻️ Nenhum pedido pendente de Redispatch para esta Regional.</p>';
+    const msgVazio = exigirRegional
+      ? '📍 Selecione uma <strong>Regional</strong> no filtro à esquerda para visualizar a fila de cancelamento (REDISPATCH).'
+      : '♻️ Nenhum pedido pendente de Redispatch para esta Regional.';
+    container.innerHTML = `<p style="text-align: center; color: #888; margin-top: 20px;">${msgVazio}</p>`;
     return;
   }
 
