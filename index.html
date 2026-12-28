@@ -2436,7 +2436,7 @@ function emitirAlarmeSonoroRadar(novosRomaneiosUnicos) {
 
       // 1. Converte o Array de novos romaneios em uma string limpa e pausada para leitura
       const listaParaFalar = novosRomaneiosUnicos.join(', ');
-      const textoAlerta = `Atenção! Nova carga de romaneios identificada. Romaneio: ${listaParaFalar}`;
+      const textoAlerta = `Atenção! Novos romaneios carregados. Romaneio: ${listaParaFalar}`;
       
       const utterance = new SpeechSynthesisUtterance(textoAlerta);
       utterance.lang = 'pt-BR';
@@ -2449,9 +2449,9 @@ function emitirAlarmeSonoroRadar(novosRomaneiosUnicos) {
       // Filtra vozes em português que possuam termos femininos comuns em seus metadados (Maria, Heloisa, Luciana, Francisca, Google, etc)
       const vozFemininaBr = vozesDisponiveis.find(v => 
         v.lang.includes('pt-BR') && 
-        (v.name.toLowerCase().includes('maria') || 
+        (v.name.toLowerCase().includes('luciana') || 
          v.name.toLowerCase().includes('heloisa') || 
-         v.name.toLowerCase().includes('luciana') || 
+         v.name.toLowerCase().includes('maria') || 
          v.name.toLowerCase().includes('zira') || 
          v.name.toLowerCase().includes('google') ||
          v.name.toLowerCase().includes('female'))
