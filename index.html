@@ -2898,7 +2898,7 @@ function emitirAlarmeSonoroRedispatch_Lab(romaneiosNovos) {
   try {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
-      const texto = `Opa! Chegou pedido na fila de Redispatch para cancelar. Dá uma olhada no romaneio: ${romaneiosNovos.join(', ')}`;
+      const texto = `Atenção! Fornecimentos na fila de cancelamento do Dispatch atual. Verifique o romaneio e a Regional: ${romaneiosNovos.join(', ')}`;
       const utterance = new SpeechSynthesisUtterance(texto);
       utterance.lang = 'pt-BR';
       utterance.rate = 1.05;
