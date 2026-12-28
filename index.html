@@ -2793,9 +2793,9 @@ function alternarAbaFilaCentral(novaAba) {
   aplicarFiltrosNaAbaAtiva_Redispatch();
 }
 
-let abaFilaCentralAtiva = 'pendentes'; // 'pendentes' | 'redispatch'
-let redispatchGlobais = [];
-let historicoIdsRedispatchVistos = null; // Guarda fotografia das linhas já vistas na sessão
+abaFilaCentralAtiva = 'pendentes';
+redispatchGlobais = [];
+var historicoIdsRedispatchVistos = null; // Guarda fotografia das linhas já vistas na sessão
 
 async function sincronizarFilaRedispatchServidor() {
   try {
