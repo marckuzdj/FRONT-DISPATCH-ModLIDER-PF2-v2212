@@ -2436,12 +2436,12 @@ function emitirAlarmeSonoroRadar(novosRomaneiosUnicos) {
 
       // 1. Converte o Array de novos romaneios em uma string limpa e pausada para leitura
       const listaParaFalar = novosRomaneiosUnicos.join(', ');
-      const textoAlerta = `Atenção! Novos romaneios carregados. Romaneio: ${listaParaFalar}`;
+      const textoAlerta = `Atenção! Novos romaneios foram carregados. Romaneio: ${listaParaFalar}`;
       
       const utterance = new SpeechSynthesisUtterance(textoAlerta);
       utterance.lang = 'pt-BR';
-      utterance.rate = 0.95; // Velocidade levemente reduzida para melhor clareza na Doca
-      utterance.pitch = 1.0;
+      utterance.rate = 1.05; // Velocidade levemente reduzida para melhor clareza na Doca
+      utterance.pitch = 1.05;
 
       // 2. ENGENHARIA SELETORA: Procura por um perfil de voz feminina na memória do sistema
       const vozesDisponiveis = window.speechSynthesis.getVoices();
