@@ -3219,6 +3219,108 @@ function resetarSelecaoRadar() {
   if (typeof fecharModalRadar === 'function') fecharModalRadar();
 }
 
+// =========================================================================
+// 🛡️ BLINDAGEM ANTI-DUPLO CLIQUE IMEDIATA NO BOTÃO CONFIRMAR DISPATCH / REDISPATCH
+// =========================================================================
+let travaCliqueConfirmarDispatch = false;
+
+function alternarEstadoBotaoPrincipalDispatch(bloquear, textoCustom) {
+  travaCliqueConfirmarDispatch = bloquear;
+  const btn = document.querySelector('.btn-primary[onclick*="confirmarDispatch"]');
+  if (!btn) return;
+
+  btn.disabled = bloquear;
+  btn.style.opacity = bloquear ? '0.6' : '1';
+  btn.style.cursor = bloquear ? 'not-allowed' : 'pointer';
+
+  if (textoCustom) {
+    btn.textContent = textoCustom;
+  } else if (!bloquear) {
+    btn.textContent = (abaFilaCentralAtiva === 'redispatch') ? '♻️ Confirmar Redispatch' : 'Confirmar Dispatch';
+  }
+}
+
+// Intercepta o clique no primeiro milissegundo (funciona para Pendentes e Redispatch)
+confirmarDispatchSelecionados = function() {
+  if (travaCliqueConfirmarDispatch || processamentoEmAndamento) return; // 🛑 Bloqueia 2º clique ansioso na hora!
+
+  const checkboxesMarcadas = document.querySelectorAll('.chk-romaneio:checked');
+  if (checkboxesMarcadas.length === 0) {
+    alert(abaFilaCentralAtiva === 'redispatch'
+      ? 'Por favor, selecione ao menos um pedido na fila REDISPATCH para confirmar.'
+      : 'Por favor, selecione ao menos um romaneio para o dispatch.');
+    return;
+  }
+
+  // FLUXO 1: ABA REDISPATCH
+  if (abaFilaCentralAtiva === 'redispatch') {
+    const codigosSelecionados = Array.from(checkboxesMarcadas).map(chk => chk.value.toString().trim());
+    const romaneiosUnicos = [...new Set(codigosSelecionados)];
+
+    alternarEstadoBotaoPrincipalDispatch(true, '⏳ Aguardando confirmação...');
+
+    if (!confirm(`♻️ Confirma o REDISPATCH de ${checkboxesMarcadas.length} pedido(s) (${romaneiosUnicos.join(', ')})?\n\nIsso gravará o carimbo de data/hora na Coluna H da aba REDISPATCH.`)) {
+      alternarEstadoBotaoPrincipalDispatch(false); // Destrava se cancelar o confirm
+      return;
+    }
+
+    processamentoEmAndamento = true;
+    alternarEstadoBotaoPrincipalDispatch(true, '⏳ Informando Cancelamento...');
+
+    dispararRequisicaoApi({
+      acao: 'confirmarRedispatch',
+      listaRomaneios: romaneiosUnicos,
+      usuario: usuarioLogado,
+      regionalFiltroAtivo: document.getElementById('filtro-regional').value
+    })
+    .then(res => {
+      if (res && res.success) {
+        alert(res.message);
+        romaneiosSalvosMemoria = [];
+        sincronizarFilaRedispatchServidor();
+      } else {
+        alert('Erro ao confirmar Redispatch: ' + (res ? res.message : 'Falha desconhecida.'));
+      }
+    })
+    .catch(err => {
+      alert('Erro de rede ao processar Redispatch: ' + err.message);
+    })
+    .finally(() => {
+      processamentoEmAndamento = false;
+      alternarEstadoBotaoPrincipalDispatch(false); // Destrava ao finalizar
+    });
+    return;
+  }
+
+  // FLUXO 2: ABA PENDENTES (PADRÃO)
+  const codigosSelecionados = Array.from(checkboxesMarcadas).map(chk => chk.value.toString().trim());
+  const romaneiosUnicosNoLote = [...new Set(codigosSelecionados)];
+
+  if (romaneiosUnicosNoLote.length > 1) {
+    alert(`🛑 OPERAÇÃO BLOQUEADA:\nVocê marcou itens de ${romaneiosUnicosNoLote.length} romaneios diferentes.\n\nPor regras de segurança, a confirmação do DISPATCH só pode ser executada para 01 ÚNICO romaneio por vez!\n\nPor favor, desmarque os romaneios extras e tente novamente.`);
+    return;
+  }
+
+  // 🔒 TRAVA O BOTÃO IMEDIATAMENTE NO PRIMEIRO CLIQUE
+  alternarEstadoBotaoPrincipalDispatch(true, '⏳ Validando Lote...');
+  processamentoEmAndamento = true;
+
+  loteRomaneiosEmProcesso = codigosSelecionados;
+  document.getElementById('modalChecagemSistemas').style.display = 'flex';
+};
+
+// Garante que o botão destrave se o usuário fechar/cancelar os modais ou finalizar a baixa
+const _origFecharModalOcorrencia = fecharModalOcorrencia;
+fecharModalOcorrencia = function() {
+  _origFecharModalOcorrencia();
+  alternarEstadoBotaoPrincipalDispatch(false);
+};
+
+const _origSucessoPosBaixa = executarSucessoPosBaixaLocal;
+executarSucessoPosBaixaLocal = function() {
+  _origSucessoPosBaixa();
+  alternarEstadoBotaoPrincipalDispatch(false);
+};
 
    
     
