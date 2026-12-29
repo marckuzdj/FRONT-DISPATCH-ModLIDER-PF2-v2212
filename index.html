@@ -1985,139 +1985,6 @@
     } // <- FECHA A FUNÇÃO MESTRE 'executarSucessoPosBaixaLocal' (Garante que esta chave existe isolada!)
 
 
-// 6. Consulta individual ou em lote por Romaneio/Fornecedor na coluna da direita
-// 6. Consulta lapidada por Romaneio/Fornecedor (Retorno de 1 card para Romaneio e suporte a DT_Operador)
-// 6. Consulta lapidada por Romaneio/Fornecedor (Com Fluxo Sequencial Central + Master Histórico)
-function executarConsultaDireita() {
-  const termoBusca = document.getElementById('busca-consulta-direita').value.trim();
-  const resultadoBox = document.getElementById('resultado-consulta-direita');
-
-  if (!termoBusca) {
-    alert('Digite o número do romaneio ou o nome do fornecedor para consultar.');
-    return;
-  }
-
-  resultadoBox.style.display = 'block';
-  resultadoBox.innerHTML = '<p style="font-size:12px; color:#666;">Buscando os dados...</p>';
-  resultadoBox.style.background = '#f1f3f5';
-
-  // Máscara universal cirúrgica para tratamento e formatação de datas do Google Sheets (Escopo Isolado)
-  function formatarDataPlanilha(dataBruta, incluirSegundos) {
-    if (!dataBruta) return 'N/A';
-    if (dataBruta.toString().includes("GMT") || !isNaN(Date.parse(dataBruta))) {
-      try {
-        const d = new Date(dataBruta);
-        const dia = String(d.getDate()).padStart(2, '0');
-        const mes = String(d.getMonth() + 1).padStart(2, '0');
-        const ano = d.getFullYear();
-        const hora = String(d.getHours()).padStart(2, '0');
-        const minuto = String(d.getMinutes()).padStart(2, '0');
-        
-        if (incluirSegundos) {
-          const segundo = String(d.getSeconds()).padStart(2, '0');
-          return `${dia}/${mes}/${ano} ${hora}:${minuto}:${segundo}`;
-        }
-        return `${dia}/${mes}/${ano} ${hora}:${minuto}`; 
-      } catch (e) { return dataBruta; }
-    }
-    return dataBruta;
-  }
-
-  // FUNÇÃO AUXILIAR DE REDESENHO: Renderiza a lista de cards com base nos arrays localizados
-  function renderizarCardsConsulta(listaResultados) {
-    resultadoBox.innerHTML = '';
-    resultadoBox.style.background = 'transparent';
-    resultadoBox.style.padding = '0';
-    resultadoBox.style.display = 'flex';
-    resultadoBox.style.flexDirection = 'column';
-    resultadoBox.style.gap = '10px';
-
-    const ehBuscaDiretaRomaneio = listaResultados.some(item => item.romaneio.toLowerCase() === termoBusca.toLowerCase());
-    if (ehBuscaDiretaRomaneio) {
-      listaResultados = [listaResultados.find(item => item.romaneio.toLowerCase() === termoBusca.toLowerCase())];
-    }
-
-    listaResultados.forEach(item => {
-      const itemCard = document.createElement('div');
-      itemCard.style.padding = '12px';
-      itemCard.style.borderRadius = '8px';
-      itemCard.style.fontSize = '12px';
-      itemCard.style.textAlign = 'left';
-      itemCard.style.boxShadow = '0 2px 6px rgba(0,0,0,0.02)';
-
-      // 1. Item com status Pendente na Doca Central [INDEX]
-      if (item.status === 'PENDENTE') {
-        const dtOperadorFormatado = formatarDataPlanilha(item.dtOperador, false);
-        itemCard.style.background = '#fef08a';
-        itemCard.style.color = '#854d0e';
-        
-        itemCard.innerHTML = `
-          <strong style="font-size:13px;">⏳ STATUS: PENDENTE</strong><br>
-          <span style="display:block; margin-top:4px;"><strong>Romaneio:</strong> ${item.romaneio}</span>
-          <span><strong>Transportadora:</strong> ${item.transportador}</span><br>
-          <span><strong>Data Operador:</strong> ${dtOperadorFormatado}</span>
-        `;
-      } 
-      // 2. Item Despachado (Iguala e unifica Doca Central ativa com o banco MASTER Histórico) [INDEX]
-      else {
-        const dataDispatchFormatada = formatarDataPlanilha(item.status, true);
-        itemCard.style.background = '#def7ec';
-        itemCard.style.color = '#03543f';
-        
-        itemCard.innerHTML = `
-          <strong style="font-size:13px;">✓ DISPATCH: ${dataDispatchFormatada}</strong><br>
-          <span style="display:block; margin-top:4px;"><strong>Romaneio:</strong> ${item.romaneio}</span>
-          <span><strong>Transportadora:</strong> ${item.transportador}</span>
-        `;
-      }
-      resultadoBox.appendChild(itemCard);
-    });
-  }
-
-
-  // FASE 1: Consulta inicial na base de dados ativa da Doca Central
-  dispararRequisicaoApi({ acao: 'consultarDispatch', romaneioBusca: termoBusca })
-    .then(response => {
-      // Se localizou dados válidos na Doca Central ativa, renderiza na tela e encerra o fluxo
-      if (response && response.success && response.encontrado && response.resultados && response.resultados.length > 0) {
-        renderizarCardsConsulta(response.resultados);
-      } else {
-        // FASE 2: Caso não encontre na Doca ativa, aciona invisivelmente a busca profunda no arquivo Master de Backup
-        resultadoBox.innerHTML = '<p style="font-size:12px; color:#8A05BE; font-weight:600;"><span class="refresh-icon-anim" style="display:inline-block; margin-right:4px;">🔄</span> Buscando os dados...</p>';
-        
-        dispararRequisicaoApi({ acao: 'buscarHistoricoProfundo', buscaTexto: termoBusca })
-          .then(deepResponse => {
-            if (deepResponse && deepResponse.success && deepResponse.romaneios && deepResponse.romaneios.length > 0) {
-              // Encontrou os dados higienizados dentro da planilha Master definitiva
-              renderizarCardsConsulta(deepResponse.romaneios);
-            } else {
-              // Se não existir em nenhum dos dois bancos de dados, exibe a falha final na tela
-              resultadoBox.style.padding = '12px';
-              resultadoBox.style.background = '#fde8e8';
-              resultadoBox.style.color = '#e02424';
-              resultadoBox.innerHTML = `❌ Item não localizado na Doca ativa ou no arquivo Master Histórico.`;
-            }
-          })
-          .catch(deepErr => {
-            resultadoBox.style.padding = '12px';
-            resultadoBox.style.background = '#fde8e8';
-            resultadoBox.innerHTML = `⚠️ Erro de rede ao consultar banco histórico Master.`;
-            console.error(deepErr);
-          });
-      }
-    })
-    .catch(err => {
-      resultadoBox.style.padding = '12px';
-      resultadoBox.style.background = '#fde8e8';
-      resultadoBox.innerHTML = `⚠️ Erro de rede na API Central.`;
-      console.error(err);
-    });
-}
-
-
-
-
-
 // --- JAVASCRIPT: CONTROLE DO MODAL DE SUPORTE ---
 function abrirModalSuporte(event) {
   if (event) event.preventDefault(); // Impede o link de recarregar a página
@@ -3322,7 +3189,172 @@ executarSucessoPosBaixaLocal = function() {
   alternarEstadoBotaoPrincipalDispatch(false);
 };
 
-   
+   // =========================================================================
+// ⚡ CONSULTA DIREITA TURBINADA (0ms EM RAM + REDISPATCH + 1 VIAGEM MASTER)
+// =========================================================================
+function executarConsultaDireita() {
+  const termoBusca = document.getElementById('busca-consulta-direita').value.trim();
+  const resultadoBox = document.getElementById('resultado-consulta-direita');
+
+  if (!termoBusca) {
+    alert('Digite o número do romaneio ou o nome do fornecedor para consultar.');
+    return;
+  }
+
+  const termoLower = termoBusca.toLowerCase();
+  resultadoBox.style.display = 'block';
+
+  function formatarDataPlanilhaLocal(dataBruta, incluirSegundos) {
+    if (!dataBruta) return 'N/A';
+    if (dataBruta.toString().includes("GMT") || !isNaN(Date.parse(dataBruta))) {
+      try {
+        const d = new Date(dataBruta);
+        const dia = String(d.getDate()).padStart(2, '0');
+        const mes = String(d.getMonth() + 1).padStart(2, '0');
+        const ano = d.getFullYear();
+        const hora = String(d.getHours()).padStart(2, '0');
+        const minuto = String(d.getMinutes()).padStart(2, '0');
+        if (incluirSegundos) {
+          const segundo = String(d.getSeconds()).padStart(2, '0');
+          return `${dia}/${mes}/${ano} ${hora}:${minuto}:${segundo}`;
+        }
+        return `${dia}/${mes}/${ano} ${hora}:${minuto}`;
+      } catch (e) { return dataBruta; }
+    }
+    return dataBruta;
+  }
+
+  function renderizarCardsConsultaRapida(listaResultados) {
+    resultadoBox.innerHTML = '';
+    resultadoBox.style.background = 'transparent';
+    resultadoBox.style.padding = '0';
+    resultadoBox.style.display = 'flex';
+    resultadoBox.style.flexDirection = 'column';
+    resultadoBox.style.gap = '10px';
+
+    const ehBuscaDiretaRomaneio = listaResultados.some(item =>
+      item.romaneio && item.romaneio.toLowerCase() === termoLower
+    );
+    if (ehBuscaDiretaRomaneio) {
+      listaResultados = [listaResultados.find(item => item.romaneio.toLowerCase() === termoLower)];
+    }
+
+    listaResultados.forEach(item => {
+      const itemCard = document.createElement('div');
+      itemCard.style.padding = '12px';
+      itemCard.style.borderRadius = '8px';
+      itemCard.style.fontSize = '12px';
+      itemCard.style.textAlign = 'left';
+      itemCard.style.boxShadow = '0 2px 6px rgba(0,0,0,0.04)';
+
+      if (item.isRedispatchCard) {
+        itemCard.style.background = '#ffedd5';
+        itemCard.style.color = '#9a3412';
+        itemCard.style.borderLeft = '4px solid #ea580c';
+        itemCard.innerHTML = `
+          <strong style="font-size:13px;">♻️ STATUS: AGUARDANDO REDISPATCH</strong><br>
+          <span style="display:block; margin-top:4px;"><strong>Romaneio:</strong> ${item.romaneio}</span>
+          <span><strong>Fornecedor:</strong> ${item.fornecedor || '-'}</span><br>
+          <span><strong>Transportadora:</strong> ${item.transportador}</span><br>
+          <span><strong>Dispatch Anterior:</strong> ${item.dispatchAnterior || 'N/A'}</span>
+        `;
+      } else if (item.status === 'PENDENTE') {
+        const dtOperadorFormatado = formatarDataPlanilhaLocal(item.dtOperador, false);
+        itemCard.style.background = '#fef08a';
+        itemCard.style.color = '#854d0e';
+        itemCard.innerHTML = `
+          <strong style="font-size:13px;">⏳ STATUS: PENDENTE</strong><br>
+          <span style="display:block; margin-top:4px;"><strong>Romaneio:</strong> ${item.romaneio}</span>
+          <span><strong>Transportadora:</strong> ${item.transportador}</span><br>
+          <span><strong>Data Operador:</strong> ${dtOperadorFormatado}</span>
+        `;
+      } else {
+        const dataDispatchFormatada = formatarDataPlanilhaLocal(item.status, true);
+        itemCard.style.background = '#def7ec';
+        itemCard.style.color = '#03543f';
+        itemCard.innerHTML = `
+          <strong style="font-size:13px;">✓ DISPATCH: ${dataDispatchFormatada}</strong><br>
+          <span style="display:block; margin-top:4px;"><strong>Romaneio:</strong> ${item.romaneio}</span>
+          <span><strong>Transportadora:</strong> ${item.transportador}</span>
+        `;
+      }
+      resultadoBox.appendChild(itemCard);
+    });
+  }
+
+  // ⚡ FASE 1 (0ms - MEMÓRIA RAM LOCAL): Procura em romaneiosGlobais e redispatchGlobais
+  const matchesRam = [];
+
+  (romaneiosGlobais || []).forEach(r => {
+    const bRom = r.romaneio && r.romaneio.toLowerCase().includes(termoLower);
+    const bForn = r.fornecedor && r.fornecedor.toLowerCase().includes(termoLower);
+    if (bRom || bForn) {
+      matchesRam.push({
+        romaneio: r.romaneio,
+        fornecedor: r.fornecedor,
+        transportador: r.transportador,
+        status: r.despachado ? (r.horarioBruto || 'CONCLUÍDO NA DOCA ATIVA') : 'PENDENTE',
+        dtOperador: r.dtOperador || ''
+      });
+    }
+  });
+
+  (redispatchGlobais || []).forEach(red => {
+    const bRom = red.romaneio && red.romaneio.toLowerCase().includes(termoLower);
+    const bForn = red.fornecedor && red.fornecedor.toLowerCase().includes(termoLower);
+    if (bRom || bForn) {
+      matchesRam.push({
+        romaneio: red.romaneio,
+        fornecedor: red.fornecedor,
+        transportador: red.transportador,
+        dispatchAnterior: red.dispatchAnterior,
+        isRedispatchCard: true
+      });
+    }
+  });
+
+  // Se achou na RAM local e não é um item despachado sem carimbo exato, mostra na hora (0ms)!
+  const temItemAtivoOuPendente = matchesRam.some(m => m.status === 'PENDENTE' || m.isRedispatchCard);
+  if (temItemAtivoOuPendente) {
+    renderizarCardsConsultaRapida(matchesRam);
+    return;
+  }
+
+  // ⚡ FASE 2 (1 VIAGEM ÚNICA): Se não está pendente na RAM, consulta Doca + Master em paralelo
+  resultadoBox.style.padding = '12px';
+  resultadoBox.style.background = '#f1f3f5';
+  resultadoBox.innerHTML = '<p style="font-size:12px; color:#8A05BE; font-weight:600;">🔄 Consultando histórico...</p>';
+
+  Promise.all([
+    dispararRequisicaoApi({ acao: 'consultarDispatch', romaneioBusca: termoBusca }),
+    dispararRequisicaoApi({ acao: 'buscarHistoricoProfundo', buscaTexto: termoBusca })
+  ])
+  .then(([resAtivo, resMaster]) => {
+    const consolidado = [];
+    if (resAtivo && resAtivo.success && resAtivo.encontrado && Array.isArray(resAtivo.resultados)) {
+      consolidado.push(...resAtivo.resultados);
+    }
+    if (consolidado.length === 0 && resMaster && resMaster.success && Array.isArray(resMaster.romaneios)) {
+      consolidado.push(...resMaster.romaneios);
+    }
+
+    if (consolidado.length > 0) {
+      renderizarCardsConsultaRapida(consolidado);
+    } else {
+      resultadoBox.style.padding = '12px';
+      resultadoBox.style.background = '#fde8e8';
+      resultadoBox.style.color = '#e02424';
+      resultadoBox.innerHTML = '❌ Item não localizado na Doca ativa, Redispatch ou Master Histórico.';
+    }
+  })
+  .catch(err => {
+    resultadoBox.style.padding = '12px';
+    resultadoBox.style.background = '#fde8e8';
+    resultadoBox.innerHTML = '⚠️ Erro de rede ao consultar histórico.';
+    console.error(err);
+  });
+}
+
     
   </script>
 </body>
