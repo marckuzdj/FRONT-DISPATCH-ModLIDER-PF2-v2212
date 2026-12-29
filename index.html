@@ -3313,33 +3313,21 @@ function executarConsultaDireita() {
     }
   });
 
-  // Se achou na RAM local e não é um item despachado sem carimbo exato, mostra na hora (0ms)!
-  const temItemAtivoOuPendente = matchesRam.some(m => m.status === 'PENDENTE' || m.isRedispatchCard);
-  if (temItemAtivoOuPendente) {
+  // ⚡ FASE 1 (0ms EM RAM): Se achou QUALQUER match hoje (Pendente, Despachado hoje ou Redispatch), exibe na hora!
+  if (matchesRam.length > 0) {
     renderizarCardsConsultaRapida(matchesRam);
     return;
   }
 
-  // ⚡ FASE 2 (1 VIAGEM ÚNICA): Se não está pendente na RAM, consulta Doca + Master em paralelo
+  // ⚡ FASE 2 (< 0.4s VIA TEXTFINDER C++): Vai direto para a rota unificada sem baixar 300k linhas
   resultadoBox.style.padding = '12px';
   resultadoBox.style.background = '#f1f3f5';
-  resultadoBox.innerHTML = '<p style="font-size:12px; color:#8A05BE; font-weight:600;">🔄 Consultando histórico...</p>';
+  resultadoBox.innerHTML = '<p style="font-size:12px; color:#8A05BE; font-weight:600;">⚡ Consultando arquivo histórico...</p>';
 
-  Promise.all([
-    dispararRequisicaoApi({ acao: 'consultarDispatch', romaneioBusca: termoBusca }),
-    dispararRequisicaoApi({ acao: 'buscarHistoricoProfundo', buscaTexto: termoBusca })
-  ])
-  .then(([resAtivo, resMaster]) => {
-    const consolidado = [];
-    if (resAtivo && resAtivo.success && resAtivo.encontrado && Array.isArray(resAtivo.resultados)) {
-      consolidado.push(...resAtivo.resultados);
-    }
-    if (consolidado.length === 0 && resMaster && resMaster.success && Array.isArray(resMaster.romaneios)) {
-      consolidado.push(...resMaster.romaneios);
-    }
-
-    if (consolidado.length > 0) {
-      renderizarCardsConsultaRapida(consolidado);
+  dispararRequisicaoApi({ acao: 'consultarStatusUltraRapido', buscaTexto: termoBusca })
+  .then(res => {
+    if (res && res.success && Array.isArray(res.resultados) && res.resultados.length > 0) {
+      renderizarCardsConsultaRapida(res.resultados);
     } else {
       resultadoBox.style.padding = '12px';
       resultadoBox.style.background = '#fde8e8';
