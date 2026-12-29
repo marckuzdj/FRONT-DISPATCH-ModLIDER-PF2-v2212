@@ -434,17 +434,31 @@
       margin-bottom: 5px;
     }
     .summary-romaneio-row:last-child { margin-bottom: 0; }
-    .badge-pedido-count {
-      background: #f3e8ff;
-      color: #8A05BE;
-      padding: 2px 8px;
-      border-radius: 6px;
-      font-weight: 700;
-      font-size: 11px;
-    }
-
     
-  </style>
+    .badge-pedido-count {
+    background: #f3e8ff;
+    color: #8A05BE;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 11px;
+    }
+    
+    /* 🚨 ALERTA PULSANTE DE ALTA VISIBILIDADE PARA ABA REDISPATCH COM PENDÊNCIAS */
+    @keyframes pulso-alerta-redispatch {
+      0% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.65); border-color: #ea580c; }
+      50% { box-shadow: 0 0 12px 3px rgba(239, 68, 68, 0.85); border-color: #ef4444; background-color: #ffedd5; }
+      100% { box-shadow: 0 0 0 0 rgba(234, 88, 12, 0.65); border-color: #ea580c; }
+    }
+    
+    .tab-redispatch-alerta-critico {
+      border: 2px solid #ea580c !important;
+      color: #9a3412 !important;
+      animation: pulso-alerta-redispatch 1.4s infinite ease-in-out;
+    }
+    
+</style>
+
 </head>
 <body>
   <div class="app-container">
@@ -3098,8 +3112,19 @@ function atualizarBadgesAbasCentrais() {
 
   const bPend = document.getElementById('badge-tab-pendentes');
   const bRed = document.getElementById('badge-tab-redispatch');
+  const btnTabRed = document.getElementById('tab-fila-redispatch');
+
   if (bPend) bPend.textContent = pendFiltrados.length;
   if (bRed) bRed.textContent = redFiltrados.length;
+
+  // 🚨 Aplica destaque pulsante crítico sempre que houver itens pendentes na fila Redispatch
+  if (btnTabRed) {
+    if (redFiltrados.length > 0 && abaFilaCentralAtiva !== 'redispatch') {
+      btnTabRed.classList.add('tab-redispatch-alerta-critico');
+    } else {
+      btnTabRed.classList.remove('tab-redispatch-alerta-critico');
+    }
+  }
 }
 
 function aplicarFiltrosNaAbaAtiva_Redispatch() {
