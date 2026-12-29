@@ -664,7 +664,7 @@
               📦 Pendentes <span id="badge-tab-pendentes" style="background: rgba(255,255,255,0.22); padding: 1px 6px; border-radius: 10px; margin-left: 4px;">0</span>
             </button>
             <button type="button" id="tab-fila-redispatch" onclick="alternarAbaFilaCentral('redispatch')" style="flex: 1; padding: 8px 10px; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; background: transparent; color: #475569; transition: all 0.2s;">
-              ♻️ Redispatch <span id="badge-tab-redispatch" style="background: #fed7aa; color: #9a3412; padding: 1px 6px; border-radius: 10px; margin-left: 4px;">0</span>
+              ♻️ Cancelar <span id="badge-tab-redispatch" style="background: #fed7aa; color: #9a3412; padding: 1px 6px; border-radius: 10px; margin-left: 4px;">0</span>
             </button>
           </div>
         
@@ -2629,7 +2629,7 @@ function alternarAbaFilaCentral(novaAba) {
     if (btnPend) { btnPend.style.background = 'transparent'; btnPend.style.color = '#475569'; }
     if (btnRed) { btnRed.style.background = '#ea580c'; btnRed.style.color = '#ffffff'; }
     if (titulo) {
-      titulo.innerHTML = '♻️ Fila de Cancelamento (REDISPATCH) <span id="badge-economia-tela" class="idle-status-badge">Tela Ativa</span>';
+      titulo.innerHTML = '♻️ Fila de Cancelamento <span id="badge-economia-tela" class="idle-status-badge">Tela Ativa</span>';
     }
     if (btnConfirmar) {
       btnConfirmar.textContent = '♻️ Dispatch Cancelado!';
