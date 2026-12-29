@@ -3259,7 +3259,7 @@ confirmarDispatchSelecionados = function() {
 
     alternarEstadoBotaoPrincipalDispatch(true, '⏳ Aguardando confirmação...');
 
-    if (!confirm(`♻️ Confirma o CANCELAMENTO do DISPATCH para os ${checkboxesMarcadas.length} pedido(s) (${romaneiosUnicos.join(', ')})?\n\nAção necessária pela troca de trnasportadora ou retirada de pedido(s).`)) {
+    if (!confirm(`♻️ Confirma o CANCELAMENTO do DISPATCH para os ${checkboxesMarcadas.length} pedido(s) (${romaneiosUnicos.join(', ')})?\n\nAção necessária pela troca de transportadora ou retirada de pedido(s).`)) {
       alternarEstadoBotaoPrincipalDispatch(false); // Destrava se cancelar o confirm
       return;
     }
