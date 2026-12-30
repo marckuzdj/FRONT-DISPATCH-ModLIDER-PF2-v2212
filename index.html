@@ -2879,6 +2879,12 @@ forcarRefreshManualOperador = function(elementoIcone) {
 // 3. Intercepta gerenciarCascataFiltros para popular combos também com dados do Redispatch
 const _origGerenciarCascata = gerenciarCascataFiltros;
 gerenciarCascataFiltros = function() {
+
+  // ✅ ADICIONAR ESTA LINHA LOGO NO INÍCIO DA FUNÇÃO
+  if (typeof avaliarTravaPrioridadeRedispatch_Lab === "function") {
+    avaliarTravaPrioridadeRedispatch_Lab();
+  }
+  
   if (abaFilaCentralAtiva === 'redispatch') {
     const regionalSel = document.getElementById('filtro-regional').value;
     const comboTransp = document.getElementById('filtro-transportador');
@@ -3005,17 +3011,32 @@ function avaliarTravaPrioridadeRedispatch_Lab() {
   const btnRed = document.getElementById('tab-fila-redispatch');
   const banner = document.getElementById('banner-prioridade-redispatch');
 
+// ✅ ADICIONAR ESTE CÁLCULO CONTEXTUAL (RESPEITA O #filtro-regional ATIVO)
   // Condicional 1: Existem UFs monitoradas ativas no btn-monitor?
   const temMonitoramentoAtivo = Array.isArray(regionaisMonitoradas) && regionaisMonitoradas.length > 0;
   const ufsMonitoradas = temMonitoramentoAtivo
     ? [...new Set(regionaisMonitoradas.map(r => r.trim().toUpperCase().substring(0, 2)))]
     : [];
 
-  // Condicional 2: Existem itens na fila Redispatch pertencentes às UFs monitoradas?
-  const itensRedispatchMonitorados = temMonitoramentoAtivo
+  // Verifica se há uma Regional específica filtrada no combo da esquerda (#filtro-regional)
+  const regionalFiltroSel = (document.getElementById('filtro-regional')?.value || 'Todos').trim().toUpperCase();
+  const temFiltroRegionalEspecifico = (regionalFiltroSel !== '' && regionalFiltroSel !== 'TODOS');
+  const ufFiltroAtivo = temFiltroRegionalEspecifico ? regionalFiltroSel.substring(0, 2) : null;
+
+  // Define o escopo exato de UFs que podem disparar o bloqueio neste momento:
+  // - Se filtrou uma UF específica: avalia SOMENTE essa UF (desde que esteja monitorada)
+  // - Se está em "Todos": avalia TODAS as UFs monitoradas
+  const ufsEscopoBloqueio = !temMonitoramentoAtivo
+    ? []
+    : (temFiltroRegionalEspecifico
+        ? ufsMonitoradas.filter(uf => uf === ufFiltroAtivo)
+        : ufsMonitoradas);
+
+  // Condicional 2: Existem itens na fila Redispatch dentro do escopo ativo?
+  const itensRedispatchMonitorados = ufsEscopoBloqueio.length > 0
     ? (redispatchGlobais || []).filter(item => {
         const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
-        return ufsMonitoradas.includes(ufItem);
+        return ufsEscopoBloqueio.includes(ufItem);
       })
     : [];
 
