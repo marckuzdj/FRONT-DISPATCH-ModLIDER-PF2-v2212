@@ -3057,26 +3057,6 @@ function avaliarTravaPrioridadeRedispatch_Lab() {
       banner.innerHTML = `⚠️ <strong>Ação Obrigatória (${ufsComPendencia.join(', ')}):</strong> Existem <strong>${qtdRedMonitorado}</strong> pedido(s) alterado(s) pelo Operador aguardando cancelamento. Finalize-os antes de confirmar novos Dispatches.`;
     }
   } else {
-    // 1. Libera o botão Pendentes
-    if (btnPend) {
-      btnPend.disabled = false;
-      btnPend.classList.remove('tab-pendentes-bloqueada');
-      btnPend.title = '';
-      const badgePendAtual = document.getElementById('badge-tab-pendentes')?.textContent || '0';
-      btnPend.innerHTML = `📦 Pendentes <span id="badge-tab-pendentes" style="background: ${abaFilaCentralAtiva === 'pendentes' ? 'rgba(255,255,255,0.22)' : 'rgba(100,116,139,0.15)'}; padding: 1px 6px; border-radius: 10px; margin-left: 4px;">${badgePendAtual}</span>`;
-    }
-
-    // 2. Remove destaque obrigatório da aba Redispatch
-    if (btnRed) {
-      btnRed.classList.remove('tab-redispatch-obrigatoria');
-    }
-
-    // 3. Oculta o banner de bloqueio
-    if (banner) {
-      banner.style.display = 'none';
-      banner.innerHTML = '';
-    }
-    // ✅ ADICIONAR NO LUGAR DO BLOCO ACIMA
     const estavaBloqueada = travaPrioridadeRedispatchAtiva;
     travaPrioridadeRedispatchAtiva = false;
 
