@@ -2325,7 +2325,7 @@ function emitirAlarmeSonoroRadar(novosRomaneiosUnicos) {
 
       // 1. Converte o Array de novos romaneios em uma string limpa e pausada para leitura
       const listaParaFalar = novosRomaneiosUnicos.join(', ');
-      const textoAlerta = `Atenção! Novos romaneios foram carregados. Romaneio: ${listaParaFalar}`;
+      const textoAlerta = `Atenção! Nova carga de romaneios recepicionada. Romaneio: ${listaParaFalar}`;
       
       const utterance = new SpeechSynthesisUtterance(textoAlerta);
       utterance.lang = 'pt-BR';
@@ -2720,7 +2720,7 @@ async function sincronizarFilaRedispatchServidor() {
           const containerListaModal = document.getElementById('lista-novos-romaneios-radar');
           const modalAlerta = document.getElementById('modalNovasCargasAlert');
           if (containerListaModal && modalAlerta) {
-            containerListaModal.innerHTML = unicosRed.map(rom => `<div style="color:#ea580c;">♻️ REDISPATCH: ${rom}</div>`).join('');
+            containerListaModal.innerHTML = unicosRed.map(rom => `<div style="color:#ea580c;">♻️ CANCELAR: ${rom}</div>`).join('');
             modalAlerta.style.display = 'flex';
           }
         }
@@ -2767,9 +2767,9 @@ function atualizarEstadoVisualBotaoRadarUnificado_Lab() {
   if (qtdPend > 0 || qtdRed > 0) {
     btnMonitor.classList.add('radar-alerta-ativo');
     if (qtdPend > 0 && qtdRed > 0) {
-      btnMonitor.textContent = `🟢 ATIVO: ${qtdPend} PEND | ${qtdRed} REDISPATCH`;
+      btnMonitor.textContent = `🟢 ATIVO: ${qtdPend} PEND | ${qtdRed} CANCELAR DISPATCH`;
     } else if (qtdRed > 0) {
-      btnMonitor.textContent = `🟢 ATIVO: ${qtdRed} REDISPATCH PENDENTE(S)`;
+      btnMonitor.textContent = `🟢 ATIVO: ${qtdRed} CANCELAMENTO PENDENTE(S)`;
     } else {
       btnMonitor.textContent = `🟢 EM MONITORAMENTO (${qtdPend}) PEDIDOS`;
     }
@@ -2790,7 +2790,7 @@ function emitirAlarmeSonoroRedispatch_Lab(romaneiosNovos) {
   try {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
-      const texto = `Atenção! Fornecimentos na fila de cancelamento do Dispatch atual. Verifique o romaneio e a Regional: ${romaneiosNovos.join(', ')}`;
+      const texto = `Atenção! Fornecimentos na fila para cancelamento do Dispatch. Verifique o romaneio pela Regional monitorada: ${romaneiosNovos.join(', ')}`;
       const utterance = new SpeechSynthesisUtterance(texto);
       utterance.lang = 'pt-BR';
       utterance.rate = 1.05;
@@ -2929,7 +2929,7 @@ confirmarDispatchSelecionados = function() {
 
   const checkboxesMarcadas = document.querySelectorAll('.chk-romaneio:checked');
   if (checkboxesMarcadas.length === 0) {
-    alert('Por favor, selecione ao menos um pedido na fila REDISPATCH para confirmar.');
+    alert('Por favor, selecione ao menos um pedido na fila de CANCELAMENTO para confirmar.');
     return;
   }
 
@@ -3268,7 +3268,7 @@ confirmarDispatchSelecionados = function() {
   const checkboxesMarcadas = document.querySelectorAll('.chk-romaneio:checked');
   if (checkboxesMarcadas.length === 0) {
     alert(abaFilaCentralAtiva === 'redispatch'
-      ? 'Por favor, selecione ao menos um pedido na fila REDISPATCH para confirmar.'
+      ? 'Por favor, selecione ao menos um pedido na fila de CANCELAMENTO para confirmar.'
       : 'Por favor, selecione ao menos um romaneio para o dispatch.');
     return;
   }
@@ -3412,7 +3412,7 @@ function executarConsultaDireita() {
         itemCard.style.color = '#9a3412';
         itemCard.style.borderLeft = '4px solid #ea580c';
         itemCard.innerHTML = `
-          <strong style="font-size:13px;">♻️ STATUS: AGUARDANDO REDISPATCH</strong><br>
+          <strong style="font-size:13px;">♻️ STATUS: AGUARDANDO CANCELAMENTO</strong><br>
           <span style="display:block; margin-top:4px;"><strong>Romaneio:</strong> ${item.romaneio}</span>
           <span><strong>Fornecedor:</strong> ${item.fornecedor || '-'}</span><br>
           <span><strong>Transportadora:</strong> ${item.transportador}</span><br>
