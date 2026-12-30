@@ -2879,8 +2879,6 @@ forcarRefreshManualOperador = function(elementoIcone) {
 // 3. Intercepta gerenciarCascataFiltros para popular combos também com dados do Redispatch
 const _origGerenciarCascata = gerenciarCascataFiltros;
 gerenciarCascataFiltros = function() {
-
-  // ✅ ADICIONAR ESTA LINHA LOGO NO INÍCIO DA FUNÇÃO
   if (typeof avaliarTravaPrioridadeRedispatch_Lab === "function") {
     avaliarTravaPrioridadeRedispatch_Lab();
   }
@@ -3003,111 +3001,124 @@ function obterUfsAlvoRedispatch_Lab() {
   return ['TODOS'];
 }
 
-// ✅ ADICIONAR NO LUGAR DELA (COM TRAVA DE PRIORIDADE + LOGS DE DIAGNÓSTICO)
+// ✅ ADICIONAR ESTA VERSÃO BLINDADA E SEM REENTRÂNCIA NO LUGAR
 let travaPrioridadeRedispatchAtiva = false;
+let _avaliandoTravaEmAndamento = false;
 
 function avaliarTravaPrioridadeRedispatch_Lab() {
-  const btnPend = document.getElementById('tab-fila-pendentes');
-  const btnRed = document.getElementById('tab-fila-redispatch');
-  const banner = document.getElementById('banner-prioridade-redispatch');
+  if (_avaliandoTravaEmAndamento) return;
+  _avaliandoTravaEmAndamento = true;
 
-// ✅ ADICIONAR ESTE CÁLCULO CONTEXTUAL (RESPEITA O #filtro-regional ATIVO)
-  // Condicional 1: Existem UFs monitoradas ativas no btn-monitor?
-  const temMonitoramentoAtivo = Array.isArray(regionaisMonitoradas) && regionaisMonitoradas.length > 0;
-  const ufsMonitoradas = temMonitoramentoAtivo
-    ? [...new Set(regionaisMonitoradas.map(r => r.trim().toUpperCase().substring(0, 2)))]
-    : [];
+  try {
+    const btnPend = document.getElementById('tab-fila-pendentes');
+    const btnRed = document.getElementById('tab-fila-redispatch');
+    const banner = document.getElementById('banner-prioridade-redispatch');
 
-  // Verifica se há uma Regional específica filtrada no combo da esquerda (#filtro-regional)
-  const regionalFiltroSel = (document.getElementById('filtro-regional')?.value || 'Todos').trim().toUpperCase();
-  const temFiltroRegionalEspecifico = (regionalFiltroSel !== '' && regionalFiltroSel !== 'TODOS');
-  const ufFiltroAtivo = temFiltroRegionalEspecifico ? regionalFiltroSel.substring(0, 2) : null;
+    // Condicional 1: Existem UFs monitoradas ativas no btn-monitor?
+    const temMonitoramentoAtivo = Array.isArray(regionaisMonitoradas) && regionaisMonitoradas.length > 0;
+    const ufsMonitoradas = temMonitoramentoAtivo
+      ? [...new Set(regionaisMonitoradas.map(r => r.trim().toUpperCase().substring(0, 2)))]
+      : [];
 
-  // Define o escopo exato de UFs que podem disparar o bloqueio neste momento:
-  // - Se filtrou uma UF específica: avalia SOMENTE essa UF (desde que esteja monitorada)
-  // - Se está em "Todos": avalia TODAS as UFs monitoradas
-  const ufsEscopoBloqueio = !temMonitoramentoAtivo
-    ? []
-    : (temFiltroRegionalEspecifico
-        ? ufsMonitoradas.filter(uf => uf === ufFiltroAtivo)
-        : ufsMonitoradas);
+    // Verifica Regional selecionada em #filtro-regional
+    const regionalFiltroSel = (document.getElementById('filtro-regional')?.value || 'Todos').trim().toUpperCase();
+    const temFiltroRegionalEspecifico = (regionalFiltroSel !== '' && regionalFiltroSel !== 'TODOS');
+    const ufFiltroAtivo = temFiltroRegionalEspecifico ? regionalFiltroSel.substring(0, 2) : null;
 
-  // Condicional 2: Existem itens na fila Redispatch dentro do escopo ativo?
-  const itensRedispatchMonitorados = ufsEscopoBloqueio.length > 0
-    ? (redispatchGlobais || []).filter(item => {
-        const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
-        return ufsEscopoBloqueio.includes(ufItem);
-      })
-    : [];
+    // Escopo de UFs que podem acionar o bloqueio agora
+    const ufsEscopoBloqueio = !temMonitoramentoAtivo
+      ? []
+      : (temFiltroRegionalEspecifico
+          ? ufsMonitoradas.filter(uf => uf === ufFiltroAtivo)
+          : ufsMonitoradas);
 
-  const qtdRedMonitorado = itensRedispatchMonitorados.length;
-  const deveBloquearPendentes = temMonitoramentoAtivo && qtdRedMonitorado > 0;
+    // Condicional 2: Itens na fila Redispatch dentro do escopo ativo
+    const itensRedispatchMonitorados = ufsEscopoBloqueio.length > 0
+      ? (redispatchGlobais || []).filter(item => {
+          const ufItem = (item.regional || '').trim().toUpperCase().substring(0, 2);
+          return ufsEscopoBloqueio.includes(ufItem);
+        })
+      : [];
 
-  if (deveBloquearPendentes) {
-    const ufsComPendencia = [...new Set(itensRedispatchMonitorados.map(i => (i.regional || '').trim().toUpperCase().substring(0, 2)))].sort();
+    const qtdRedMonitorado = itensRedispatchMonitorados.length;
+    const deveBloquearPendentes = temMonitoramentoAtivo && qtdRedMonitorado > 0;
 
-    if (!travaPrioridadeRedispatchAtiva) {
-      console.warn(`🔒 TRAVA SOBERANA ATIVADA: ${qtdRedMonitorado} cancelamento(s) pendente(s) nas UFs monitoradas [${ufsComPendencia.join(', ')}]. Bloqueando 'Pendentes' e focando 'Cancelar'.`);
-    }
-    travaPrioridadeRedispatchAtiva = true;
+    console.log(`🔍 CHECK TRAVA REDISPATCH | Monitoradas: [${ufsMonitoradas.join(',')}] | Filtro: ${regionalFiltroSel} | Escopo: [${ufsEscopoBloqueio.join(',')}] | QtdRed: ${qtdRedMonitorado} | Bloquear: ${deveBloquearPendentes}`);
 
-    // 1. Auto-seleciona a aba Redispatch se ainda não estiver ativa
-    if (abaFilaCentralAtiva !== 'redispatch') {
-      alternarAbaFilaCentral('redispatch');
-    }
+    if (deveBloquearPendentes) {
+      const ufsComPendencia = [...new Set(itensRedispatchMonitorados.map(i => (i.regional || '').trim().toUpperCase().substring(0, 2)))].sort();
 
-    // 2. Trava e aplica visual de bloqueio no botão Pendentes
-    if (btnPend) {
-      btnPend.disabled = true;
-      btnPend.classList.add('tab-pendentes-bloqueada');
-      btnPend.title = `Bloqueado: Cancele primeiro os ${qtdRedMonitorado} pedido(s) da aba Cancelar (${ufsComPendencia.join(', ')}).`;
-      const badgePendAtual = document.getElementById('badge-tab-pendentes')?.textContent || '0';
-      btnPend.innerHTML = `🔒 Pendentes <span id="badge-tab-pendentes" style="background: rgba(100,116,139,0.22); padding: 1px 6px; border-radius: 10px; margin-left: 4px;">${badgePendAtual}</span>`;
-    }
+      travaPrioridadeRedispatchAtiva = true;
 
-    // 3. Destaca a aba Redispatch como ação obrigatória
-    if (btnRed) {
-      btnRed.classList.add('tab-redispatch-obrigatoria');
-      btnRed.style.background = '#ea580c';
-      btnRed.style.color = '#ffffff';
-    }
+      // 1. Auto-seleciona a aba Redispatch primeiro (para não sobrescrever os estilos de bloqueio depois)
+      if (abaFilaCentralAtiva !== 'redispatch') {
+        alternarAbaFilaCentral('redispatch');
+      }
 
-    // 4. Exibe o banner explicativo de UX
-    if (banner) {
-      banner.style.display = 'block';
-      banner.innerHTML = `⚠️ <strong>Ação Obrigatória (${ufsComPendencia.join(', ')}):</strong> Existem <strong>${qtdRedMonitorado}</strong> pedido(s) alterado(s) pelo Operador aguardando cancelamento. Finalize-os antes de confirmar novos Dispatches.`;
-    }
-  } else {
-    const estavaBloqueada = travaPrioridadeRedispatchAtiva;
-    travaPrioridadeRedispatchAtiva = false;
+      // 2. Aplica bloqueio físico e visual no botão Pendentes DEPOIS da troca de aba
+      if (btnPend) {
+        btnPend.disabled = true;
+        btnPend.classList.add('tab-pendentes-bloqueada');
+        btnPend.style.background = '#e2e8f0';
+        btnPend.style.color = '#64748b';
+        btnPend.title = `Bloqueado: Cancele primeiro os ${qtdRedMonitorado} pedido(s) da aba Cancelar (${ufsComPendencia.join(', ')}).`;
+        const badgePendAtual = document.getElementById('badge-tab-pendentes')?.textContent || '0';
+        btnPend.innerHTML = `🔒 Pendentes <span id="badge-tab-pendentes" style="background: rgba(100,116,139,0.22); padding: 1px 6px; border-radius: 10px; margin-left: 4px;">${badgePendAtual}</span>`;
+      }
 
-    // 1. Libera o botão Pendentes
-    if (btnPend) {
-      btnPend.disabled = false;
-      btnPend.classList.remove('tab-pendentes-bloqueada');
-      btnPend.title = '';
-      const badgePendAtual = document.getElementById('badge-tab-pendentes')?.textContent || '0';
-      btnPend.innerHTML = `📦 Pendentes <span id="badge-tab-pendentes" style="background: ${abaFilaCentralAtiva === 'pendentes' ? 'rgba(255,255,255,0.22)' : 'rgba(100,116,139,0.15)'}; padding: 1px 6px; border-radius: 10px; margin-left: 4px;">${badgePendAtual}</span>`;
-    }
+      // 3. Destaca a aba Redispatch como ação obrigatória
+      if (btnRed) {
+        btnRed.classList.add('tab-redispatch-obrigatoria');
+        btnRed.style.background = '#ea580c';
+        btnRed.style.color = '#ffffff';
+      }
 
-    // 2. Remove destaque obrigatório da aba Redispatch
-    if (btnRed) {
-      btnRed.classList.remove('tab-redispatch-obrigatoria');
-    }
+      // 4. Exibe o banner explicativo
+      if (banner) {
+        banner.style.display = 'block';
+        banner.innerHTML = `⚠️ <strong>Ação Obrigatória (${ufsComPendencia.join(', ')}):</strong> Existem <strong>${qtdRedMonitorado}</strong> pedido(s) alterado(s) pelo Operador aguardando cancelamento. Finalize-os antes de confirmar novos Dispatches.`;
+      }
+    } else {
+      const estavaBloqueada = travaPrioridadeRedispatchAtiva;
+      travaPrioridadeRedispatchAtiva = false;
 
-    // 3. Oculta o banner de bloqueio
-    if (banner) {
-      banner.style.display = 'none';
-      banner.innerHTML = '';
-    }
+      // 1. Libera o botão Pendentes
+      if (btnPend) {
+        btnPend.disabled = false;
+        btnPend.classList.remove('tab-pendentes-bloqueada');
+        btnPend.title = '';
+        const badgePendAtual = document.getElementById('badge-tab-pendentes')?.textContent || '0';
+        btnPend.innerHTML = `📦 Pendentes <span id="badge-tab-pendentes" style="background: ${abaFilaCentralAtiva === 'pendentes' ? 'rgba(255,255,255,0.22)' : 'rgba(100,116,139,0.15)'}; padding: 1px 6px; border-radius: 10px; margin-left: 4px;">${badgePendAtual}</span>`;
+        if (abaFilaCentralAtiva === 'pendentes') {
+          btnPend.style.background = '#8A05BE';
+          btnPend.style.color = '#ffffff';
+        } else {
+          btnPend.style.background = 'transparent';
+          btnPend.style.color = '#475569';
+        }
+      }
 
-    // 4. Retorno Automático Inteligente: Se estava travado e zerou agora, volta para 'Pendentes'
-    if (estavaBloqueada) {
-      console.log("🔓 TRAVA SOBERANA LIBERADA: Fila Redispatch das UFs monitoradas zerada. Retornando automaticamente para 'Pendentes'...");
-      if (abaFilaCentralAtiva !== 'pendentes') {
-        alternarAbaFilaCentral('pendentes');
+      // 2. Remove destaque obrigatório da aba Redispatch
+      if (btnRed) {
+        btnRed.classList.remove('tab-redispatch-obrigatoria');
+      }
+
+      // 3. Oculta o banner
+      if (banner) {
+        banner.style.display = 'none';
+        banner.innerHTML = '';
+      }
+
+      // 4. Retorno automático para 'Pendentes' se acabou de destravar
+      if (estavaBloqueada) {
+        console.log("🔓 TRAVA SOBERANA LIBERADA: Retornando automaticamente para 'Pendentes'...");
+        if (abaFilaCentralAtiva !== 'pendentes') {
+          alternarAbaFilaCentral('pendentes');
+        }
       }
     }
+  } finally {
+    _avaliandoTravaEmAndamento = false;
   }
 }
 
