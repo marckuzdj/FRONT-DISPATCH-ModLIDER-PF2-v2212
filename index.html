@@ -1212,6 +1212,10 @@
       `;
       
       mudarTela('screen-main');
+
+      // ✅ ADICIONAR ESTE BLOCO LOGO ANTES DE 'carregarDadosIniciaisPainel();'
+      restaurarConfiguracaoRadarLocal_Lab();
+      
       carregarDadosIniciaisPainel(); // Será anexada na parte 7
     }
 
@@ -2302,6 +2306,10 @@ function atualizarDashboardKPIs() {
     
     function fecharModalNovasCargas() {
       document.getElementById('modalNovasCargasAlert').style.display = 'none';
+
+      // ✅ ADICIONAR ESTA LINHA LOGO ABAIXO
+      if (typeof pararPiscaTituloAba_Lab === 'function') pararPiscaTituloAba_Lab();
+    
     }
 
     // Tira uma "fotografia" do volume pendente atual de cada regional
@@ -2318,49 +2326,129 @@ function atualizarDashboardKPIs() {
 
 
 
-function emitirAlarmeSonoroRadar(novosRomaneiosUnicos) {
+// ✅ ADICIONAR O MOTOR DE ALARME HÍBRIDO (BEEP + TÍTULO PISCANTE + VOZ)
+let _audioCtxRadar = null;
+let _intervaloPiscaTitulo = null;
+const TITULO_ORIGINAL_ABA = "DISPATCH | SmartCargas";
+
+// Desbloqueia o contexto de áudio na primeira interação do operador com a página
+function desbloquearAudioRadar_Lab() {
   try {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel(); // Cancela falas anteriores para não encavalar
-
-      // 1. Converte o Array de novos romaneios em uma string limpa e pausada para leitura
-      const listaParaFalar = novosRomaneiosUnicos.join(', ');
-      const textoAlerta = `Atenção! Nova carga de romaneios recepicionada. Romaneio: ${listaParaFalar}`;
-      
-      const utterance = new SpeechSynthesisUtterance(textoAlerta);
-      utterance.lang = 'pt-BR';
-      utterance.rate = 1.05; // Velocidade levemente reduzida para melhor clareza na Doca
-      utterance.pitch = 1.05;
-
-      // 2. ENGENHARIA SELETORA: Procura por um perfil de voz feminina na memória do sistema
-      const vozesDisponiveis = window.speechSynthesis.getVoices();
-      
-      // Filtra vozes em português que possuam termos femininos comuns em seus metadados (Maria, Heloisa, Luciana, Francisca, Google, etc)
-      const vozFemininaBr = vozesDisponiveis.find(v => 
-        v.lang.includes('pt-BR') && 
-        (v.name.toLowerCase().includes('google') || 
-         v.name.toLowerCase().includes('heloisa') || 
-         v.name.toLowerCase().includes('maria') || 
-         v.name.toLowerCase().includes('zira') || 
-         v.name.toLowerCase().includes('luciana') ||
-         v.name.toLowerCase().includes('female'))
-      );
-
-      // Se achou a voz feminina qualificada, aplica ao motor. Se não, usa o padrão do Windows
-      if (vozFemininaBr) {
-        utterance.voice = vozFemininaBr;
-      } else {
-        // Fallback: Se não achar pelo nome, tenta pegar a primeira em português disponível
-        const qualquerVozBr = vozesDisponiveis.find(v => v.lang.includes('pt-BR'));
-        if (qualquerVozBr) utterance.voice = qualquerVozBr;
-      }
-
-      window.speechSynthesis.speak(utterance);
-      console.log(`📡 RADAR (Voz Feminina): ${textoAlerta}`);
+    if (!_audioCtxRadar) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) _audioCtxRadar = new AudioCtx();
     }
-  } catch (e) {
-    console.error("Erro ao emitir alerta de voz feminina do radar:", e);
+    if (_audioCtxRadar && _audioCtxRadar.state === 'suspended') {
+      _audioCtxRadar.resume();
+    }
+  } catch (e) {}
+}
+window.addEventListener('click', desbloquearAudioRadar_Lab, { passive: true });
+window.addEventListener('keydown', desbloquearAudioRadar_Lab, { passive: true });
+
+// Gera bipe nativo limpo via Web Audio API (tipo: 'novo' | 'redispatch')
+function tocarBeepAlertaNativo_Lab(tipo = 'novo') {
+  try {
+    desbloquearAudioRadar_Lab();
+    if (!_audioCtxRadar) return;
+
+    const agora = _audioCtxRadar.currentTime;
+    const frequencias = (tipo === 'redispatch') ? [660, 523.25, 660] : [880, 1174.66];
+
+    frequencias.forEach((freq, idx) => {
+      const osc = _audioCtxRadar.createOscillator();
+      const gain = _audioCtxRadar.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, agora + (idx * 0.14));
+
+      gain.gain.setValueAtTime(0.001, agora + (idx * 0.14));
+      gain.gain.exponentialRampToValueAtTime(0.22, agora + (idx * 0.14) + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, agora + (idx * 0.14) + 0.12);
+
+      osc.connect(gain);
+      gain.connect(_audioCtxRadar.destination);
+
+      osc.start(agora + (idx * 0.14));
+      osc.stop(agora + (idx * 0.14) + 0.13);
+    });
+    console.log(`🔔 ALARME HÍBRIDO: Beep nativo (${tipo}) disparado.`);
+  } catch (err) {
+    console.warn("Aviso ao disparar beep Web Audio:", err);
   }
+}
+
+// Faz o título da aba piscar enquanto houver alerta pendente de leitura
+function iniciarPiscaTituloAba_Lab(mensagemAlerta) {
+  pararPiscaTituloAba_Lab();
+  let alternador = false;
+  document.title = mensagemAlerta;
+
+  _intervaloPiscaTitulo = setInterval(() => {
+    alternador = !alternador;
+    document.title = alternador ? mensagemAlerta : TITULO_ORIGINAL_ABA;
+  }, 900);
+}
+
+function pararPiscaTituloAba_Lab() {
+  if (_intervaloPiscaTitulo) {
+    clearInterval(_intervaloPiscaTitulo);
+    _intervaloPiscaTitulo = null;
+  }
+  document.title = TITULO_ORIGINAL_ABA;
+}
+
+// Para o pisca-pisca automaticamente se o modal de alerta já foi fechado e o usuário interagir
+window.addEventListener('focus', () => {
+  const modalAlerta = document.getElementById('modalNovasCargasAlert');
+  if (!modalAlerta || modalAlerta.style.display === 'none') {
+    pararPiscaTituloAba_Lab();
+  }
+});
+
+function emitirAlarmeSonoroRadar(novosRomaneiosUnicos) {
+  // 1. Beep sonoro imediato (funciona mesmo se speechSynthesis falhar)
+  tocarBeepAlertaNativo_Lab('novo');
+
+  // 2. Título da aba piscando para chamar atenção se estiver no SAP/ToutBOX
+  iniciarPiscaTituloAba_Lab(`🚨 (${novosRomaneiosUnicos.length}) NOVO DISPATCH! | SmartCargas`);
+
+  // 3. Síntese de Voz Feminina (atraso sutil de 350ms para não encavalar com o beep)
+  setTimeout(() => {
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const listaParaFalar = novosRomaneiosUnicos.join(', ');
+        const textoAlerta = `Atenção! Nova carga de romaneios recebida. Romaneio: ${listaParaFalar}`;
+        const utterance = new SpeechSynthesisUtterance(textoAlerta);
+        utterance.lang = 'pt-BR';
+        utterance.rate = 1.05;
+        utterance.pitch = 1.05;
+
+        const vozesDisponiveis = window.speechSynthesis.getVoices();
+        const vozFemininaBr = vozesDisponiveis.find(v =>
+          v.lang.includes('pt-BR') &&
+          (v.name.toLowerCase().includes('google') ||
+           v.name.toLowerCase().includes('heloisa') ||
+           v.name.toLowerCase().includes('maria') ||
+           v.name.toLowerCase().includes('zira') ||
+           v.name.toLowerCase().includes('luciana') ||
+           v.name.toLowerCase().includes('female'))
+        );
+
+        if (vozFemininaBr) {
+          utterance.voice = vozFemininaBr;
+        } else {
+          const qualquerVozBr = vozesDisponiveis.find(v => v.lang.includes('pt-BR'));
+          if (qualquerVozBr) utterance.voice = qualquerVozBr;
+        }
+
+        window.speechSynthesis.speak(utterance);
+        console.log(`📡 RADAR (Alarme Híbrido - Voz): ${textoAlerta}`);
+      }
+    } catch (e) {
+      console.error("Erro ao emitir alerta de voz feminina do radar:", e);
+    }
+  }, 350);
 }
 
 // GARANTIA TÉCNICA: Carrega a lista de vozes do navegador em segundo plano para o código rodar sem atrasos
@@ -2786,30 +2874,42 @@ analisarNovasDemandasRadar = function() {
   atualizarEstadoVisualBotaoRadarUnificado_Lab();
 };
 
+// ✅ ADICIONAR A VERSÃO HÍBRIDA PARA REDISPATCH
 function emitirAlarmeSonoroRedispatch_Lab(romaneiosNovos) {
-  try {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const texto = `Atenção! Fornecimentos na fila para cancelamento do Dispatch. Verifique o romaneio pela Regional monitorada: ${romaneiosNovos.join(', ')}`;
-      const utterance = new SpeechSynthesisUtterance(texto);
-      utterance.lang = 'pt-BR';
-      utterance.rate = 1.05;
-      utterance.pitch = 1.05;
-
-      const vozes = window.speechSynthesis.getVoices();
-      const vozNatural = vozes.find(v =>
-        v.lang.includes('pt-BR') &&
-        (v.name.toLowerCase().includes('francisca') ||
-         v.name.toLowerCase().includes('maria') ||
-         v.name.toLowerCase().includes('google'))
-      ) || vozes.find(v => v.lang.includes('pt-BR'));
-
-      if (vozNatural) utterance.voice = vozNatural;
-      window.speechSynthesis.speak(utterance);
-    }
-  } catch (err) {
-    console.warn('Erro no alerta sonoro de Redispatch:', err);
+  // 1. Beep urgente de 3 tons para Redispatch
+  if (typeof tocarBeepAlertaNativo_Lab === 'function') {
+    tocarBeepAlertaNativo_Lab('redispatch');
   }
+
+  // 2. Título da aba piscando com alerta de cancelamento
+  if (typeof iniciarPiscaTituloAba_Lab === 'function') {
+    iniciarPiscaTituloAba_Lab(`♻️ (${romaneiosNovos.length}) CANCELAR DISPATCH! | SmartCargas`);
+  }
+
+  // 3. Voz feminina após o beep
+  setTimeout(() => {
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const texto = `Atenção! Existem fornecimentos na fila para cancelamento do Dispatch atual. Verifique o romaneio e Regional monitorada: ${romaneiosNovos.join(', ')}`;
+        const utterance = new SpeechSynthesisUtterance(texto);
+        utterance.lang = 'pt-BR';
+        utterance.rate = 1.05;
+        utterance.pitch = 1.05;
+        const vozes = window.speechSynthesis.getVoices();
+        const vozNatural = vozes.find(v =>
+          v.lang.includes('pt-BR') &&
+          (v.name.toLowerCase().includes('francisca') ||
+           v.name.toLowerCase().includes('maria') ||
+           v.name.toLowerCase().includes('google'))
+        ) || vozes.find(v => v.lang.includes('pt-BR'));
+        if (vozNatural) utterance.voice = vozNatural;
+        window.speechSynthesis.speak(utterance);
+      }
+    } catch (err) {
+      console.warn('Erro no alerta sonoro de Redispatch:', err);
+    }
+  }, 450);
 }
 
 
@@ -3189,45 +3289,108 @@ function aplicarFiltrosNaAbaAtiva_Redispatch() {
   renderizarCardsRedispatch(listaFiltrada, false);
 }
 
-// =========================================================================
-// 📡 CONTROLE COMPLETO DO RADAR INTEGRADO COM PENDENTES + REDISPATCH
-// =========================================================================
-function salvarConfiguracaoRadar() {
-  const checkboxes = document.querySelectorAll('.chk-radar-reg:checked');
-  regionaisMonitoradas = [];
-  checkboxes.forEach(chk => {
-    regionaisMonitoradas.push(chk.value);
-  });
 
-  if (typeof obterListaRomaneiosPendentesAtuais === 'function') {
-    historicoRomaneiosAbertos = obterListaRomaneiosPendentesAtuais();
-  }
+// ✅ ADICIONAR AS FUNÇÕES ATUALIZADAS COM PERSISTÊNCIA LOCALSTORAGE + OBRIGATORIEDADE
+function obterChaveStorageRadar_Lab() {
+  const mat = (usuarioLogado && usuarioLogado.matricula) ? usuarioLogado.matricula.toString().trim() : 'DEFAULT';
+  return `smartcargas_radar_${mat}`;
+}
 
+function aplicarVisualTagsRadar_Lab() {
   const painelRadarStatus = document.getElementById('radar-status-panel');
   const containerTags = document.getElementById('radar-tags-container');
-
   if (painelRadarStatus && containerTags) {
-    if (regionaisMonitoradas.length > 0) {
-      containerTags.innerHTML = regionaisMonitoradas.sort().map(reg => `<span class="badge-radar-active">📍 ${reg}</span>`).join('');
+    if (Array.isArray(regionaisMonitoradas) && regionaisMonitoradas.length > 0) {
+      containerTags.innerHTML = [...regionaisMonitoradas].sort().map(reg => `<span class="badge-radar-active">📍 ${reg}</span>`).join('');
       painelRadarStatus.style.display = 'block';
     } else {
       painelRadarStatus.style.display = 'none';
     }
   }
+}
 
+function restaurarConfiguracaoRadarLocal_Lab() {
+  try {
+    const chave = obterChaveStorageRadar_Lab();
+    const salvo = localStorage.getItem(chave);
+    if (salvo) {
+      const parsed = JSON.parse(salvo);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        regionaisMonitoradas = parsed;
+        aplicarVisualTagsRadar_Lab();
+        atualizarBadgesAbasCentrais();
+        atualizarEstadoVisualBotaoRadarUnificado_Lab();
+        console.log(`📡 RADAR (Persistência): ${regionaisMonitoradas.length} UF(s) restaurada(s) do cache local [${regionaisMonitoradas.join(', ')}].`);
+        return;
+      }
+    }
+  } catch (e) {
+    console.warn("Aviso ao ler configuração do Radar no localStorage:", e);
+  }
+
+  // Se não havia nada salvo, abre obrigatoriamente o modal de seleção após entrar na tela
+  console.warn("⚠️ RADAR OBRIGATÓRIO: Nenhuma UF configurada para este operador. Abrindo modal de seleção...");
+  setTimeout(() => {
+    abrirModalRadar();
+    // Pré-marca automaticamente a UF do cadastro do operador (se não for GERAL) para agilizar
+    const ufCadastro = (usuarioLogado && usuarioLogado.regional) ? usuarioLogado.regional.trim().toUpperCase().substring(0, 2) : '';
+    if (ufCadastro && ufCadastro !== 'GE' && ufCadastro.length === 2) {
+      const chkCadastro = document.querySelector(`.chk-radar-reg[value="${ufCadastro}"]`);
+      if (chkCadastro && !chkCadastro.checked) {
+        chkCadastro.checked = true;
+        if (typeof alternarEstiloCardRadar === 'function') alternarEstiloCardRadar(chkCadastro);
+      }
+    }
+  }, 350);
+}
+
+function salvarConfiguracaoRadar() {
+  const checkboxes = document.querySelectorAll('.chk-radar-reg:checked');
+  const novasUfs = [];
+  checkboxes.forEach(chk => {
+    novasUfs.push(chk.value);
+  });
+
+  // Trava de obrigatoriedade: exige pelo menos 1 UF selecionada
+  if (novasUfs.length === 0) {
+    alert('⚠️ SELEÇÃO OBRIGATÓRIA:\nVocê precisa selecionar pelo menos 01 Regional/UF para ativar o Radar de monitoramento da doca.');
+    return;
+  }
+
+  regionaisMonitoradas = novasUfs;
+
+  // Salva no localStorage vinculado à matrícula do usuário
+  try {
+    localStorage.setItem(obterChaveStorageRadar_Lab(), JSON.stringify(regionaisMonitoradas));
+    console.log(`💾 RADAR: Configuração salva no localStorage [${regionaisMonitoradas.join(', ')}].`);
+  } catch (e) {
+    console.warn("Não foi possível salvar no localStorage:", e);
+  }
+
+  if (typeof obterListaRomaneiosPendentesAtuais === 'function') {
+    historicoRomaneiosAbertos = obterListaRomaneiosPendentesAtuais();
+  }
+
+  aplicarVisualTagsRadar_Lab();
   atualizarBadgesAbasCentrais();
   atualizarEstadoVisualBotaoRadarUnificado_Lab();
+
   if (abaFilaCentralAtiva === 'redispatch') {
     aplicarFiltrosNaAbaAtiva_Redispatch();
   }
 
-  alert(`📡 Radar Ativado!\nMonitorando ${regionaisMonitoradas.length} regional(ais). Fila inicial mapeada.`);
+  alert(`📡 Radar Ativado!\nMonitorando ${regionaisMonitoradas.length} regional(ais): ${regionaisMonitoradas.join(', ')}.`);
   if (typeof fecharModalRadar === 'function') fecharModalRadar();
 }
 
 function resetarSelecaoRadar() {
   regionaisMonitoradas = [];
   historicoRomaneiosAbertos = [];
+
+  // Limpa também a persistência local
+  try {
+    localStorage.removeItem(obterChaveStorageRadar_Lab());
+  } catch (e) {}
 
   document.querySelectorAll('.chk-radar-reg').forEach(chk => {
     chk.checked = false;
@@ -3240,17 +3403,17 @@ function resetarSelecaoRadar() {
     btnMonitor.textContent = "📡 Monitorar Carga";
   }
 
-  const painelRadarStatus = document.getElementById('radar-status-panel');
-  if (painelRadarStatus) painelRadarStatus.style.display = 'none';
-
+  aplicarVisualTagsRadar_Lab();
   atualizarBadgesAbasCentrais();
+
   if (abaFilaCentralAtiva === 'redispatch') {
     aplicarFiltrosNaAbaAtiva_Redispatch();
   }
 
-  alert("📡 Radar desligado. O monitoramento ativo foi interrompido.");
+  alert("⚠️ Radar desligado.\nLembre-se: você não receberá alertas sonoros nem poderá confirmar Dispatches até selecionar ao menos 01 Regional.");
   if (typeof fecharModalRadar === 'function') fecharModalRadar();
 }
+
 
 // =========================================================================
 // 🛡️ BLINDAGEM ANTI-DUPLO CLIQUE IMEDIATA NO BOTÃO CONFIRMAR DISPATCH / REDISPATCH
@@ -3276,6 +3439,14 @@ function alternarEstadoBotaoPrincipalDispatch(bloquear, textoCustom) {
 // Intercepta o clique no primeiro milissegundo (funciona para Pendentes e Redispatch)
 confirmarDispatchSelecionados = function() {
   if (travaCliqueConfirmarDispatch || processamentoEmAndamento) return; // 🛑 Bloqueia 2º clique ansioso na hora!
+
+  // ✅ ADICIONAR ESTA GUARDA LOGO ABAIXO DO ANTI-DUPLO CLIQUE
+  if (!Array.isArray(regionaisMonitoradas) || regionaisMonitoradas.length === 0) {
+    console.warn("🛑 BLOQUEIO OPERACIONAL: Tentativa de confirmar Dispatch com Radar desativado.");
+    alert('📡 RADAR DESATIVADO:\nAntes de confirmar qualquer Dispatch ou Cancelamento, você precisa selecionar ao menos 01 UF no Radar de Monitoramento.');
+    abrirModalRadar();
+    return;
+  }
 
   const checkboxesMarcadas = document.querySelectorAll('.chk-romaneio:checked');
   if (checkboxesMarcadas.length === 0) {
