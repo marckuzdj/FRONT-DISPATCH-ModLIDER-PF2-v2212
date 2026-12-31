@@ -3423,20 +3423,62 @@ function resetarSelecaoRadar() {
 // 🛡️ BLINDAGEM ANTI-DUPLO CLIQUE IMEDIATA NO BOTÃO CONFIRMAR DISPATCH / REDISPATCH
 // =========================================================================
 let travaCliqueConfirmarDispatch = false;
-
+// ✅ ADICIONAR A VERSÃO UNIFICADA (TRAVA BOTÃO + 3 COMBOS + LIMPAR FILTROS)
 function alternarEstadoBotaoPrincipalDispatch(bloquear, textoCustom) {
   travaCliqueConfirmarDispatch = bloquear;
+
+  // 1. Trava / Destrava o botão principal de confirmação
   const btn = document.querySelector('.btn-primary[onclick*="confirmarDispatch"]');
-  if (!btn) return;
+  if (btn) {
+    btn.disabled = bloquear;
+    btn.style.opacity = bloquear ? '0.6' : '1';
+    btn.style.cursor = bloquear ? 'not-allowed' : 'pointer';
+    if (textoCustom) {
+      btn.textContent = textoCustom;
+    } else if (!bloquear) {
+      btn.textContent = (abaFilaCentralAtiva === 'redispatch') ? '♻️ Confirmar Redispatch' : 'Confirmar Dispatch';
+    }
+  }
 
-  btn.disabled = bloquear;
-  btn.style.opacity = bloquear ? '0.6' : '1';
-  btn.style.cursor = bloquear ? 'not-allowed' : 'pointer';
+  // 2. Trava / Destrava os 3 combos da coluna esquerda + botão Limpar Filtros
+  const comboRegional = document.getElementById('filtro-regional');
+  const comboTransp = document.getElementById('filtro-transportador');
+  const comboRomaneio = document.getElementById('filtro-romaneio');
+  const btnLimpar = document.querySelector('.btn-limpar-filtros-dock');
 
-  if (textoCustom) {
-    btn.textContent = textoCustom;
-  } else if (!bloquear) {
-    btn.textContent = (abaFilaCentralAtiva === 'redispatch') ? '♻️ Confirmar Redispatch' : 'Confirmar Dispatch';
+  if (bloquear) {
+    [comboRegional, comboTransp, comboRomaneio, btnLimpar].forEach(el => {
+      if (el) {
+        el.disabled = true;
+        el.style.opacity = '0.6';
+        el.style.cursor = 'not-allowed';
+      }
+    });
+    console.log("🔒 LOCK DE EXECUÇÃO: Combos de filtro e botão principal travados durante o processamento.");
+  } else {
+    if (comboRegional) {
+      comboRegional.disabled = false;
+      comboRegional.style.opacity = '1';
+      comboRegional.style.cursor = 'pointer';
+    }
+    if (btnLimpar) {
+      btnLimpar.disabled = false;
+      btnLimpar.style.opacity = '1';
+      btnLimpar.style.cursor = 'pointer';
+    }
+
+    // Respeita a regra da cascata: sub-combos só reabilitam se houver uma Regional específica ativa
+    const regionalAtiva = comboRegional ? comboRegional.value : 'Todos';
+    const liberarSubCombos = (regionalAtiva !== 'Todos' && regionalAtiva !== '');
+
+    [comboTransp, comboRomaneio].forEach(el => {
+      if (el) {
+        el.disabled = !liberarSubCombos;
+        el.style.opacity = '1';
+        el.style.cursor = liberarSubCombos ? 'pointer' : 'default';
+      }
+    });
+    console.log(`🔓 UNLOCK DE EXECUÇÃO: Controles restaurados (Sub-combos ${liberarSubCombos ? 'ativos' : 'em repouso'}).`);
   }
 }
 
