@@ -3125,12 +3125,16 @@ function avaliarTravaPrioridadeRedispatch_Lab() {
     const temFiltroRegionalEspecifico = (regionalFiltroSel !== '' && regionalFiltroSel !== 'TODOS');
     const ufFiltroAtivo = temFiltroRegionalEspecifico ? regionalFiltroSel.substring(0, 2) : null;
 
-    // Escopo de UFs que podem acionar o bloqueio agora
-    const ufsEscopoBloqueio = !temMonitoramentoAtivo
-      ? []
-      : (temFiltroRegionalEspecifico
-          ? ufsMonitoradas.filter(uf => uf === ufFiltroAtivo)
-          : ufsMonitoradas);
+// ✅ ADICIONAR NO LUGAR DO TRECHO ACIMA
+    // Escopo de UFs que podem acionar o bloqueio agora:
+    // - Se filtrou uma UF específica no combo: avalia ESSA UF (mesmo que não esteja no Radar)
+    // - Se está em "Todos": avalia todas as UFs monitoradas no Radar
+    let ufsEscopoBloqueio = [];
+    if (temFiltroRegionalEspecifico) {
+      ufsEscopoBloqueio = [ufFiltroAtivo];
+    } else if (temMonitoramentoAtivo) {
+      ufsEscopoBloqueio = ufsMonitoradas;
+    }
 
     // Condicional 2: Itens na fila Redispatch dentro do escopo ativo
     const itensRedispatchMonitorados = ufsEscopoBloqueio.length > 0
@@ -3141,7 +3145,7 @@ function avaliarTravaPrioridadeRedispatch_Lab() {
       : [];
 
     const qtdRedMonitorado = itensRedispatchMonitorados.length;
-    const deveBloquearPendentes = temMonitoramentoAtivo && qtdRedMonitorado > 0;
+    const deveBloquearPendentes = qtdRedMonitorado > 0;
 
     console.log(`🔍 CHECK TRAVA REDISPATCH | Monitoradas: [${ufsMonitoradas.join(',')}] | Filtro: ${regionalFiltroSel} | Escopo: [${ufsEscopoBloqueio.join(',')}] | QtdRed: ${qtdRedMonitorado} | Bloquear: ${deveBloquearPendentes}`);
 
